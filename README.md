@@ -27,3 +27,7 @@ Run `npm ci`, `npm run ios` and `npx cap open ios` with full Xcode installed. Se
 ## Google sign-in
 
 Guest mode remains available until a Firebase project is connected. Enable Google in Firebase Authentication, authorize gutentag-cloud.github.io, and export the public web app configuration as the default object in firebase-config.js. Never add private keys. For iOS, register the matching bundle ID, add GoogleService-Info.plist to the App target and register its REVERSED_CLIENT_ID as a URL scheme. Follow the [plugin setup](https://github.com/capawesome-team/capacitor-firebase/blob/main/packages/authentication/docs/setup-google.md). Rebuild after configuring. Accounts have separate local shelves, with no cloud synchronization or encryption of device storage.
+
+### Connecting the registered Apple app
+
+The web build uses Firebase project reading-app-e84df. Google authentication is enabled. For an iPhone build run `python3 configure-ios.py /path/to/GoogleService-Info.plist` before syncing. Alternatively, sign in to the Firebase CLI with the project owner account using `firebase login:add` and `firebase login:use`, then run `python3 configure-ios.py`. The script validates the bundle, adds the URL scheme and links the private local copy of the plist into the app target.
