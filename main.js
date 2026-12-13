@@ -291,6 +291,16 @@ $("#home").onclick = () => {
   tab = 0;
   home();
 };
+function esliteLinks(raw, title = "") {
+  const byCode = isbn(String(raw).normalize("NFKC"));
+  const query = byCode || title.trim();
+  const alt = title.trim() || byCode;
+  if (!query) return "";
+  const link = (url,label) => '<a target="_blank" rel="noopener noreferrer" href="'+E(url)+'">'+label+' ↗</a>';
+  return '<div class="esliteLinks">'+
+    link("https://www.eslite.com/Search?keyword="+encodeURIComponent(query),"誠品 Eslite")+
+    link("https://www.google.com/search?q="+encodeURIComponent("site:www.eslite.com/product/ "+alt),"Eslite via Google")+"</div>";
+}
 function edit(b = {}) {
   let old = books.find((x) =>
     b.id ? x.id === b.id : b.isbn && b.isbn === x.isbn,
@@ -352,6 +362,14 @@ function edit(b = {}) {
       "</form>",
   );
   const editor = $("#editor");
+  const store = document.createElement("div");
+  editor.querySelector(".photoRow").after(store);
+  const updateStore = () => {
+    store.innerHTML = esliteLinks(editor.elements.isbn.value, editor.elements.title.value);
+  };
+  editor.elements.isbn.addEventListener("input",updateStore);
+  editor.elements.title.addEventListener("input",updateStore);
+  updateStore();
   const dates = editor.elements;
   dates.started.onchange = () => {
     dates.date.min = dates.started.value;
@@ -361,6 +379,7 @@ function edit(b = {}) {
     enrich(b, (info) => {
       if (!editor.isConnected || !dlg.open) return;
       if (!editor.elements.isbn.value) editor.elements.isbn.value = info.isbn;
+      updateStore();
       if (!editor.elements.author.value)
         editor.elements.author.value = info.author;
       if (info.cover && img === b.cover) {
@@ -427,6 +446,7 @@ async function lookup(q) {
     '+book">Web search ↗</a><button id=manual>Add manually</button>';
   $("#back").onclick = home;
   $("#manual").onclick = () => edit(seed(q));
+  if (!subject(q)) $("#msg").insertAdjacentHTML("afterend",esliteLinks(n,n ? "" : q));
   function draw() {
     if (seq !== key) return;
     out.querySelectorAll(".grid").forEach((x) => x.remove());
