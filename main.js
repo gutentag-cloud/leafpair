@@ -24,7 +24,7 @@ const $ = (s) => document.querySelector(s),
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll('"', "&quot;");
-const statuses = ["All books", "Reading", "Want to read", "Finished"],
+const statuses = ["All books", "Reading", "Want to read", "Finished", "Unread"],
   data = new Proxy(
     {},
     {
@@ -62,25 +62,83 @@ function persist(next) {
     data["lp-books"] = JSON.stringify(next);
     books = next;
     dlg.close();
-    tab = 0;
+    if (tab !== 1 || !next[0]?.owned) tab = 0;
     home();
   } catch {
     alert("Storage full. Try a smaller cover or export your shelf.");
   }
 }
-function cover(b) {
-  let url =
-    b.cover ||
-    [...picks, ...editions].find((x) => x.isbn === b.isbn)?.cover ||
-    (/^\d{9}[\dX](\d{3})?$/.test(b.isbn)
-      ? "https://covers.openlibrary.org/b/isbn/" +
-        b.isbn +
-        "-L.jpg?default=false"
-      : "");
-  return /^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(url)
-    ? '<img alt="" loading=lazy src="' + E(url) + '" onerror="this.remove()">'
-    : "";
+const shelves = ["All books", "Owned", ...statuses.slice(1)];
+function onShelf(b, i) {
+  return !i || (i === 1 ? b.owned === true : b.status === shelves[i]);
 }
+function publicCover(url) {
+  if (typeof url !== "string" || url.length > 600) return "";
+  try {
+    const u = new URL(url);
+    if (
+      u.protocol === "https:" &&
+      !u.username &&
+      !u.password &&
+      /^(covers\.openlibrary\.org|books\.google\.com|books\.googleusercontent\.com|img\d*\.doubanio\.com|pic\.arkread\.com|cdn\.shopify\.com|is\d+(-ssl)?\.mzstatic\.com)$/.test(
+        u.hostname,
+      )
+    )
+      return u.href;
+  } catch {}
+  return "";
+}
+function knownEdition(b) {
+  const code = isbn(String(b.isbn || ""));
+  return [...editions, ...picks].find((x) =>
+    code
+      ? x.isbn === code
+      : normal(x.title) === normal(String(b.title || "")) &&
+        (!b.author || normal(String(b.author)).includes(normal(x.author))),
+  );
+}
+function cover(b) {
+  const known = knownEdition(b);
+  const code = isbn(String(b.isbn || "")) || known?.isbn;
+  const urls = [
+    ...new Set(
+      [
+        /^data:image\/(jpeg|png|webp);base64,/.test(b.cover) ? b.cover : null,
+        known?.cover,
+        publicCover(b.cover),
+        code
+          ? "https://covers.openlibrary.org/b/isbn/" +
+            code +
+            "-L.jpg?default=false"
+          : null,
+      ].filter(Boolean),
+    ),
+  ];
+  if (!urls.length) return "";
+  const src = urls.shift();
+  return (
+    '<img referrerpolicy="no-referrer" alt="" loading="eager" src="' +
+    E(src) +
+    '" data-next="' +
+    E(JSON.stringify(urls)) +
+    '">'
+  );
+}
+function nextCover(e) {
+  const img = e.target;
+  if (!img.matches?.("img[data-next]")) return;
+  if (e.type === "load" && img.naturalWidth > 5) return;
+  const urls = JSON.parse(img.dataset.next);
+  if (!urls.length) {
+    img.remove();
+    return;
+  }
+  const next = urls.shift();
+  img.dataset.next = JSON.stringify(urls);
+  img.src = next;
+}
+document.addEventListener("error", nextCover, true);
+document.addEventListener("load", nextCover, true);
 function grid(list, fn, detail = (b) => b.author) {
   let g = document.createElement("div");
   g.className = "grid";
@@ -114,10 +172,10 @@ function home() {
   active("home");
   input.value = "";
   photo = "";
-  let list = books.filter((b) => !tab || b.status === statuses[tab]);
+  let list = books.filter((b) => onShelf(b, tab));
   out.innerHTML =
     '<div class="tabs row">' +
-    statuses
+    shelves
       .map(
         (s, i) =>
           '<button class="' +
@@ -125,7 +183,7 @@ function home() {
           '">' +
           s +
           " <span>" +
-          books.filter((b) => !i || b.status === s).length +
+          books.filter((b) => onShelf(b, i)).length +
           "</span></button>",
       )
       .join("") +
@@ -144,14 +202,19 @@ function home() {
     );
     grid(picks, (b) => edit(b));
   } else {
-    out.insertAdjacentHTML("beforeend", "<h2>" + statuses[tab] + "</h2>");
+    out.insertAdjacentHTML("beforeend", "<h2>" + shelves[tab] + "</h2>");
     if (!list.length)
-      out.insertAdjacentHTML("beforeend", "<p>No books here yet.</p>");
+      out.insertAdjacentHTML(
+        "beforeend",
+        tab === 1
+          ? "<p>Check ‘I own this book’ when adding or editing a book. You can keep any reading status.</p>"
+          : "<p>No books here yet.</p>",
+      );
     grid(
       list,
       (b) => edit(b),
       (b) =>
-        [b.author, b.status, b.loan && "Lent to " + b.loan]
+        [b.author, b.status, b.owned && "Owned", b.loan && "Lent to " + b.loan]
           .filter(Boolean)
           .join(" · "),
     );
@@ -166,13 +229,15 @@ function edit(b = {}) {
     b.id ? x.id === b.id : b.isbn && b.isbn === x.isbn,
   );
   b = old || b;
-  let img = (!old && photo) || b.cover || "";
+  let img = (!old && photo) || b.cover || knownEdition(b)?.cover || "";
+  const owned = old ? old.owned === true : tab === 1;
+  const initial = b.status || (owned ? "Unread" : "Reading");
   modal(
     "<h2>" +
       (old ? "Edit book" : "Add book") +
-      "</h2><form id=editor><div class=row><div id=thumb>" +
+      "</h2><form id=editor><div class=photoRow><div id=thumb><span>Cover</span>" +
       cover({ ...b, cover: img }) +
-      '</div><label>Cover photo<input type=file accept="image/*" id=upload></label></div>' +
+      '</div><label>Choose cover photo<input type=file accept="image/*" id=upload></label></div>' +
       [
         ["title", "Title"],
         ["author", "Author"],
@@ -191,13 +256,15 @@ function edit(b = {}) {
             "></label>",
         )
         .join("") +
-      "<label>Shelf<select name=status>" +
+      "<label class=own><input name=owned type=checkbox " +
+      (owned ? "checked" : "") +
+      ">I own this book</label><label>Reading status<select name=status>" +
       statuses
         .slice(1)
         .map(
           (s) =>
             "<option " +
-            (s === b.status ? "selected" : "") +
+            (s === initial ? "selected" : "") +
             ">" +
             s +
             "</option>",
@@ -238,6 +305,7 @@ function edit(b = {}) {
   $("#editor").onsubmit = (e) => {
     e.preventDefault();
     let item = Object.fromEntries(new FormData(e.target));
+    item.owned = e.target.elements.owned.checked;
     if (!item.title.trim()) return;
     persist([
       { ...item, cover: img, id: old?.id || crypto.randomUUID() },
@@ -502,7 +570,7 @@ $("#share").onclick = () => {
       "<h2>Share shelf</h2><p>Add your first book to create a share link.</p>",
     );
   modal(
-    '<h2>Share shelf</h2><p>Anyone with this snapshot link can see all titles, authors, ISBNs and reading statuses. Notes, loans and photos stay private. Send a new link after changes.</p><label>Display name<input id=name maxlength=40 value="' +
+    '<h2>Share shelf</h2><p>Anyone with this snapshot link can see all titles, authors, ISBNs and reading statuses. Catalog covers are included. Ownership, notes, loans and personal photos stay private. Send a new link after changes.</p><label>Display name<input id=name maxlength=40 value="' +
       E(data.lpName || "") +
       '"></label><button class=green id=copy>Copy link</button><textarea hidden id=url readonly></textarea>',
   );
@@ -510,7 +578,8 @@ $("#share").onclick = () => {
     data.lpName = $("#name").value || "A friend";
     let payload = [
       data.lpName,
-      books.map(({ title, author, isbn, status }) => ({
+      books.map(({ title, author, isbn, status, cover }) => ({
+        cover: publicCover(cover) || undefined,
         title,
         author,
         isbn,
@@ -618,7 +687,8 @@ function openLink() {
       view(
         [
           name,
-          list.map(({ title, author, isbn, status }) => ({
+          list.map(({ title, author, isbn, status, cover }) => ({
+            cover: publicCover(cover),
             title: String(title),
             author: String(author || ""),
             isbn: String(isbn || ""),
