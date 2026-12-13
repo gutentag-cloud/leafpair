@@ -399,3 +399,4 @@ body {
 .esliteLinks{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;margin:12px 0}
 .esliteLinks a{font-size:13px;text-underline-offset:3px}
 .esliteLinks a:first-child{padding:10px 14px;background:#e6eddf;border-radius:10px;text-decoration:none;font-weight:650}
+.esliteLinks a:nth-child(2){padding:10px 14px;background:#e6eddf;border-radius:10px;text-decoration:none;font-weight:650}.esliteLinks{gap:8px}#content .esliteLinks a{margin-right:0}

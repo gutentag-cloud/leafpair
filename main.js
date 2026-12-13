@@ -297,8 +297,11 @@ function esliteLinks(raw, title = "") {
   const alt = title.trim() || byCode;
   if (!query) return "";
   const link = (url,label) => '<a target="_blank" rel="noopener noreferrer" href="'+E(url)+'">'+label+' ↗</a>';
+  const booksTW = term => "https://search.books.com.tw/search/query/key/"+encodeURIComponent(term)+"/cat/all";
   return '<div class="esliteLinks">'+
     link("https://www.eslite.com/Search?keyword="+encodeURIComponent(query),"誠品 Eslite")+
+    link(booksTW(query),"博客來 Books.com.tw")+
+    (byCode && alt !== byCode ? link(booksTW(alt),"博客來 · Search by title") : "")+
     link("https://www.google.com/search?q="+encodeURIComponent("site:www.eslite.com/product/ "+alt),"Eslite via Google")+"</div>";
 }
 function edit(b = {}) {
