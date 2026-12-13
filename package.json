@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "esbuild main.js --bundle --minify --outfile=app.js && cp node_modules/@zxing/browser/umd/zxing-browser.min.js scanner.js && cp node_modules/tesseract.js/dist/tesseract.min.js ocr.js"
+  },
+  "dependencies": {
+    "lucide": "1.91.0",
+    "fflate": "0.8.4",
+    "esbuild": "0.28.2",
+    "@zxing/browser": "0.2.1",
+    "tesseract.js": "7.0.0"
+  }
+}
