@@ -1,0 +1,77 @@
+import {createIcons,BookOpen,Share2,Settings2,Search,ScanBarcode,Plus} from 'lucide'
+import {deflateSync,inflateSync,strToU8,strFromU8} from 'fflate'
+createIcons({icons:{BookOpen,Share2,Settings2,Search,ScanBarcode,Plus}})
+const $=s=>document.querySelector(s), out=$('#content'), input=$('#search input'), dlg=$('dialog'), E=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const statuses=['All books','Reading','Want to read','Finished'], data=localStorage, read=k=>JSON.parse(data['lp-'+k]||'[]')
+let books=read('books'),friends=read('friends'),tab=0,seq=0,photo=''
+const sample='https://pic.arkread.com/cover/ebook/f/416840675.1672990667.jpg!cover_default.jpg'
+const picks=[['彩虹几度','川端康成','9787532785230',sample],['Normal People','Sally Rooney','9781984822178'],['The Little Prince','Antoine de Saint-Exupéry','9780156012195'],['The Three-Body Problem','刘慈欣','9780765382030'],['Norwegian Wood','Haruki Murakami','9780375704024'],['Pachinko','Min Jin Lee','9781455563937']].map(([title,author,isbn,cover])=>({title,author,isbn,cover}))
+function modal(html){$('article').innerHTML=html;dlg.showModal();dlg.scrollTop=0}
+$('#close').onclick=()=>dlg.close()
+function persist(next){try{data['lp-books']=JSON.stringify(next);books=next;dlg.close();tab=0;home()}catch{alert('Storage full. Try a smaller cover or export your shelf.')}}
+function cover(b){let url=b.cover||(/^\d{9}[\dX](\d{3})?$/.test(b.isbn)?'https://covers.openlibrary.org/b/isbn/'+b.isbn+'-L.jpg?default=false':'');return /^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(url)?'<img alt="" loading=lazy src="'+E(url)+'" onerror="this.remove()">':''}
+function grid(list,fn,detail=b=>b.author){
+let g=document.createElement('div');g.className='grid';out.append(g)
+list.forEach((b,i)=>{let btn=document.createElement('button');btn.className='card';btn.innerHTML='<div class=cover style="--c:'+['#a35e48','#487184','#c38b52','#516550','#9c504d','#4f6e71'][i%6]+'">'+E(b.title)+cover(b)+'</div>'+E(b.title)+'<em>'+E(detail(b))+'</em>';btn.onclick=()=>fn(b);g.append(btn)})}
+function active(id){seq++; for(let s of ['home','friends'])$('#'+s).classList.toggle('active',s===id)}
+function home(){active('home');input.value='';photo='';let list=books.filter(b=>!tab||b.status===statuses[tab])
+out.innerHTML='<div class="tabs row">'+statuses.map((s,i)=>'<button class="'+(tab===i?'selected':'')+'">'+s+' <span>'+books.filter(b=>!i||b.status===s).length+'</span></button>').join('')+'</div>'
+document.querySelectorAll('.tabs button').forEach((el,i)=>el.onclick=()=>{tab=i;home()})
+if(!books.length&&!tab){out.insertAdjacentHTML('beforeend','<h2>Start your shelf</h2><p>Search above or pick a book below to add your first read.</p>');grid(picks,b=>edit(b))}
+else{out.insertAdjacentHTML('beforeend','<h2>'+statuses[tab]+'</h2>');if(!list.length)out.insertAdjacentHTML('beforeend','<p>No books here yet.</p>');grid(list,b=>edit(b),b=>[b.author,b.status,b.loan&&'Lent to '+b.loan].filter(Boolean).join(' · '))}}
+$('#home').onclick=()=>{tab=0;home()}
+function edit(b={}){
+let old=books.find(x=>b.id?x.id===b.id:b.isbn&&b.isbn===x.isbn);b=old||b
+let img=b.cover||photo||''
+modal('<h2>'+(old?'Edit book':'Add book')+'</h2><form id=editor><div class=row><div id=thumb>'+cover({...b,cover:img})+'</div><label>Cover photo<input type=file accept="image/*" id=upload></label></div>'+[['title','Title'],['author','Author'],['isbn','ISBN']].map(([k,l])=>'<label>'+l+'<input name='+k+' value="'+E(b[k])+'" '+(k==='title'?'required':'')+'></label>').join('')+'<label>Shelf<select name=status>'+statuses.slice(1).map(s=>'<option '+(s===b.status?'selected':'')+'>'+s+'</option>').join('')+'</select></label><label>Finished on<input type=date name=date value="'+E(b.date)+'"></label><label>Lent to · clear when returned<input name=loan value="'+E(b.loan)+'"></label><label>Private notes<textarea name=notes>'+E(b.notes)+'</textarea></label><button class=green>Save book</button>'+(old?'<button type=button id=del>Remove</button>':'')+'</form>')
+$('#upload').onchange=async e=>{if(e.target.files.length){img=await resize(e.target.files[0],360);$('#thumb').innerHTML=cover({cover:img})}}
+if(old)$('#del').onclick=()=>{if(confirm('Remove this book?'))persist(books.filter(x=>x!==old))}
+$('#editor').onsubmit=e=>{e.preventDefault();let item=Object.fromEntries(new FormData(e.target));if(!item.title.trim())return;persist([{...item,cover:img,id:old?.id||crypto.randomUUID()},...books.filter(x=>x!==old)])}}
+$('#add').onclick=()=>edit(seed(input.value))
+const isbn=q=>/^(\d{9}[\dX]|97[89]\d{10})$/i.test(q.replace(/[\s-]/g,''))?q.replace(/[\s-]/g,''):''
+function seed(q){return isbn(q)?{isbn:isbn(q)}:{title:q}}
+const local='http://127.0.0.1:8765'
+async function json(url,opts={}){let r=await fetch(url,{signal:AbortSignal.timeout(12000),...opts});if(!r.ok)throw Error();return r.json()}
+async function lookup(q){
+q=q.trim();if(!q)return;active('');let key=seq;input.value=q;let n=isbn(q),term=encodeURIComponent(n||q),result=picks.filter(b=>n?b.isbn===n:(b.title+b.author).toLowerCase().includes(q.toLowerCase())),mine=books.filter(b=>n?b.isbn===n:(b.title+b.author).toLowerCase().includes(q.toLowerCase()))
+out.innerHTML='<div class=row><h2>Search results</h2><button id=back>Back to shelf</button></div><div id=matches></div><p id=msg>Checking catalogs…</p><a target=_blank href="https://'+(n?'book.douban.com/isbn/'+n+'/':'search.douban.com/book/subject_search?search_text='+term)+'">豆瓣 ↗</a><a target=_blank href="https://www.google.com/search?q='+term+'+book">Web search ↗</a><button id=manual>Add manually</button>'
+$('#back').onclick=home;$('#manual').onclick=()=>edit(seed(q))
+function draw(){if(seq!==key)return;out.querySelectorAll('.grid').forEach(x=>x.remove());let seen=new Set();let all=[...mine,...result].filter(b=>{if(!b.title)return false;let k=b.isbn||b.title+b.author;if(seen.has(k))return false;seen.add(k);return true});grid(all.slice(0,24),b=>edit(b),b=>[b.id?'On shelf':b.source,b.author,b.isbn].filter(Boolean).join(' · '));$('#matches').after($('.grid'))}
+draw()
+let jobs=[
+json('https://openlibrary.org/search.json?limit=12&fields=title,author_name,isbn,cover_i&'+(n?'isbn=':'q=')+term).then(r=>r.docs.map(x=>({source:'Open Library',title:x.title,author:x.author_name?.join(', '),isbn:n||x.isbn?.[0],cover:x.cover_i?'https://covers.openlibrary.org/b/id/'+x.cover_i+'-M.jpg':''}))),
+json('https://www.googleapis.com/books/v1/volumes?q='+(n?'isbn:':'')+term).then(r=>(r.items||[]).map(({volumeInfo:x})=>({source:'Google Books',title:x.title,author:x.authors?.join(', '),isbn:n||x.industryIdentifiers?.[0]?.identifier,cover:x.imageLinks?.thumbnail?.replace('http:','https:')})))]
+if(n&&data.lpLocal==='yes')jobs.push(json(local+'/?isbn='+n).then(x=>[x]))
+if(!n)jobs.push(json('https://itunes.apple.com/search?country=hk&media=ebook&limit=10&term='+term).then(r=>r.results.map(x=>({title:x.trackName,author:x.artistName,source:'Apple Books',cover:x.artworkUrl100}))))
+let done=await Promise.allSettled(jobs.map(j=>j.then(a=>{result.push(...a);draw()})))
+if(seq===key)$('#msg').textContent=(done.some(x=>x.status==='rejected')?'Some catalogs were unavailable. ':'')+'Missing an edition? Try Douban or the web, then add it manually.'}
+$('#search').onsubmit=e=>{e.preventDefault();photo='';lookup(input.value)}
+async function resize(file,size){let im=new Image();im.src=URL.createObjectURL(file);await im.decode();let c=document.createElement('canvas'),k=Math.min(1,size/Math.max(im.width,im.height));c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(im.src);return c.toDataURL('image/jpeg',.8)}
+function script(src){return new Promise((resolve,reject)=>{let s=document.createElement('script');s.onload=resolve;s.onerror=reject;s.src=src;document.head.append(s)})}
+$('#scan').onclick=()=>{
+modal('<h2>Scan a book</h2><p>Take a photo or choose an image. Keep the barcode straight and fill the frame.</p><label>ISBN barcode<input id=bar type=file accept="image/*"></label><label>Front cover · Chinese or English<input id=front type=file accept="image/*"></label><p id=progress></p><button id=use>Enter details manually</button>')
+photo='';$('#use').onclick=()=>edit()
+for(let id of ['bar','front'])$('#'+id).onchange=async e=>{
+let file=e.target.files[0],p=$('#progress');if(!file)return
+try{let url=await resize(file,1500);let q=''
+if(id==='bar'){p.textContent='Reading barcode…';if(!window.ZXingBrowser)await script('scanner.js');q=isbn((await new ZXingBrowser.BrowserMultiFormatReader().decodeFromImageUrl(url)).getText());if(!q)throw Error()}
+else{photo=await resize(file,360);p.textContent='Reading cover… Language files may take a minute to download.'
+if(data.lpLocal==='yes')try{q=(await json(local+'/',{method:'POST',body:url.split(',')[1],signal:AbortSignal.timeout(60000)})).title}catch{}
+if(!q){if(!window.Tesseract)await script('ocr.js');let worker=await Tesseract.createWorker('chi_sim+chi_tra+eng');try{q=(await worker.recognize(url)).data.text.split('\n').map(t=>t.replace(/(?<=[\u3400-\u9fff]) +(?=[\u3400-\u9fff])/g,'').trim()).find(t=>t.length>1)||''}finally{await worker.terminate()}}
+if(!q)throw Error()}
+if(!p.isConnected||!dlg.open)return
+if(id==='front'){modal('<h2>Check the title</h2><form id=check><input required value="'+E(q)+'"><button class=green>Search</button><button type=button id=direct>Add directly</button></form>');$('#check').onsubmit=e=>{e.preventDefault();dlg.close();lookup($('#check input').value)};$('#direct').onclick=()=>edit(seed($('#check input').value))}
+else{dlg.close();lookup(q)}
+}catch{p.textContent='Could not read that image. Try a closer photo or enter details manually.'}e.target.value=''}}
+$('#share').onclick=()=>{
+if(!books.length)return modal('<h2>Share shelf</h2><p>Add your first book to create a share link.</p>')
+modal('<h2>Share shelf</h2><p>Anyone with this snapshot link can see all titles, authors, ISBNs and reading statuses. Notes, loans and photos stay private. Send a new link after changes.</p><label>Display name<input id=name maxlength=40 value="'+E(data.lpName||'')+'"></label><button class=green id=copy>Copy link</button><textarea hidden id=url readonly></textarea>')
+$('#copy').onclick=async()=>{data.lpName=$('#name').value||'A friend';let payload=[data.lpName,books.map(({title,author,isbn,status})=>({title,author,isbn,status}))];let url=location.href.split('#')[0]+'#s='+btoa(Array.from(deflateSync(strToU8(JSON.stringify(payload))),c=>String.fromCharCode(c)).join(''));$('#url').hidden=false;$('#url').value=url;try{await navigator.clipboard.writeText(url);$('#copy').textContent='Copied!'}catch{$('#url').select()}}}
+function view([name,list],incoming=false){active('friends');out.innerHTML='<div class=row><h2>'+E(name)+'’s library</h2><button id=keep>'+(incoming?'Save snapshot':'Remove snapshot')+'</button></div><p>Select a book to add it to your shelf.</p>';grid(list,b=>edit(b),b=>[b.author,b.status].filter(Boolean).join(' · '));$('#keep').onclick=()=>{if(!incoming&&!confirm('Remove snapshot?'))return;friends=friends.filter(x=>x[0]!==name);if(incoming)friends.unshift([name,list]);data['lp-friends']=JSON.stringify(friends);$('#friends').click()}}
+$('#friends').onclick=()=>{active('friends');out.innerHTML='<h2>Friends</h2><p>Open a friend’s Leafpair link and save their snapshot here. A new snapshot with the same name replaces the previous one.</p>';for(let f of friends){let b=document.createElement('button');b.textContent=f[0]+' · '+f[1].length+' books';b.onclick=()=>view(f);out.append(b)}}
+$('#settings').onclick=()=>{modal('<h2>Settings</h2><p>Your books live in this browser. Export before switching devices or clearing site data.</p><button id=export class=green>Export backup</button><label>Restore backup<input id=restore type=file accept=".json"></label><label><input style="width:auto" type=checkbox id=local '+(data.lpLocal==='yes'?'checked':'')+'> Use local Douban and Ollama helper</label><p>Requires the <a href="https://github.com/gutentag-cloud/leafpair#local-helper" target=_blank>desktop helper</a> on this device. Sends ISBNs and cover photos to localhost.</p>')
+$('#local').onchange=e=>data.lpLocal=e.target.checked?'yes':'no'
+$('#export').onclick=()=>{let a=document.createElement('a');a.download='leafpair.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(books)]));a.click()}
+$('#restore').onchange=async e=>{try{let list=JSON.parse(await e.target.files[0].text());if(!Array.isArray(list)||!list.every(b=>typeof b.title==='string'&&typeof b.id==='string'&&statuses.slice(1).includes(b.status)))throw Error();if(confirm('Replace your books with this backup?'))persist(list)}catch{alert('Invalid backup')}}}
+function openLink(){home();if(location.hash.startsWith('#s=')){try{let [name,list]=JSON.parse(strFromU8(inflateSync(Uint8Array.from(atob(location.hash.slice(3)),c=>c.charCodeAt(0)),{out:new Uint8Array(500000)})));if(typeof name!=='string'||!Array.isArray(list))throw Error();view([name,list.map(({title,author,isbn,status})=>({title:String(title),author:String(author||''),isbn:String(isbn||''),status:String(status)}))],true);out.scrollIntoView()}catch{alert('Invalid or incomplete shelf link')}history.replaceState(null,'',location.pathname)}}
+window.onhashchange=openLink;openLink()
