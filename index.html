@@ -3,17 +3,25 @@
   <meta charset="utf-8" /><meta
     name="viewport"
     content="width=device-width,initial-scale=1"
-  /><meta name="referrer" content="no-referrer" /><title>
-    Leafpair · Reading journal</title
+  /><meta name="referrer" content="no-referrer" /><link
+    rel="manifest"
+    href="manifest.webmanifest"
+  /><link rel="apple-touch-icon" href="touch.png" /><meta
+    name="apple-mobile-web-app-title"
+    content="Reading App"
+  /><meta name="apple-mobile-web-app-capable" content="yes" /><title>
+    Reading App · Reading journal</title
   ><link rel="stylesheet" href="style.css" />
   <header>
     <div class="row">
-      <strong><i data-lucide="book-open"></i>Leafpair</strong>
+      <strong><i data-lucide="book-open"></i>Reading App</strong>
       <nav>
-        <button id="home">My library</button
+        <button id="account">Sign in</button
+        ><button id="home">My library</button
         ><button id="friends">Friends</button>
       </nav>
-      <button id="share"><i data-lucide="share-2"></i>Share shelf</button
+      <button id="share" aria-label="Share shelf">
+        <i data-lucide="share-2"></i>Share shelf</button
       ><button id="settings" aria-label="Settings">
         <i data-lucide="settings-2"></i>
       </button>
@@ -32,7 +40,7 @@
         /><button class="green">Search</button>
       </form>
       <div class="row">
-        <button id="scan"><i data-lucide="scan-barcode"></i>Scan book</button
+        <button id="scan"><i data-lucide="scan-barcode"></i>Scan ISBN</button
         ><button id="add"><i data-lucide="plus"></i>Add manually</button>
       </div>
     </section>

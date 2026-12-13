@@ -1,4 +1,4 @@
-# Leafpair
+# Reading App
 
 [Open the reading journal](https://gutentag-cloud.github.io/leafpair/)
 
@@ -17,3 +17,13 @@ ISBN searches also query Douban through the helper. For optional vision recognit
 Run npm ci followed by npm run build. Serve the directory with python3 -m http.server 8000. Commit the generated app.js, scanner.js and ocr.js with source changes. GitHub Pages serves main from the root.
 
 Uses Lucide, fflate, ZXing Browser and Tesseract.js. See third-party notices.
+
+## iPhone
+
+Open the hosted site in Safari, tap Share, then Add to Home Screen. Tap Scan ISBN and allow camera access. The camera stops on detection, dismissal or backgrounding.
+
+Run `npm ci`, `npm run ios` and `npx cap open ios` with full Xcode installed. Select a signing team for cloud.gutentag.readingapp. The generated project uses Swift Package Manager.
+
+## Google sign-in
+
+Guest mode remains available until a Firebase project is connected. Enable Google in Firebase Authentication, authorize gutentag-cloud.github.io, and export the public web app configuration as the default object in firebase-config.js. Never add private keys. For iOS, register the matching bundle ID, add GoogleService-Info.plist to the App target and register its REVERSED_CLIENT_ID as a URL scheme. Follow the [plugin setup](https://github.com/capawesome-team/capacitor-firebase/blob/main/packages/authentication/docs/setup-google.md). Rebuild after configuring. Accounts have separate local shelves, with no cloud synchronization or encryption of device storage.

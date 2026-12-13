@@ -1,0 +1,1 @@
+{"name":"Reading App","short_name":"Reading App","start_url":"./","scope":"./","display":"standalone","background_color":"#fcfbf7","theme_color":"#fcfbf7","icons":[{"src":"icon.png","sizes":"512x512","type":"image/png"},{"src":"touch.png","sizes":"180x180","type":"image/png"}]}

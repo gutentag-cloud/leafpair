@@ -1,3 +1,6 @@
+import { account } from "./account.js";
+let prefix = "";
+import { startCamera, stopCamera } from "./camera.js";
 import {
   createIcons,
   BookOpen,
@@ -21,7 +24,16 @@ const $ = (s) => document.querySelector(s),
       .replaceAll("<", "&lt;")
       .replaceAll('"', "&quot;");
 const statuses = ["All books", "Reading", "Want to read", "Finished"],
-  data = localStorage,
+  data = new Proxy(
+    {},
+    {
+      get: (_, key) => localStorage.getItem(prefix + key),
+      set: (_, key, value) => {
+        localStorage.setItem(prefix + key, value);
+        return true;
+      },
+    },
+  ),
   read = (k) => JSON.parse(data["lp-" + k] || "[]");
 let books = read("books"),
   friends = read("friends"),
@@ -371,17 +383,29 @@ function script(src) {
     document.head.append(s);
   });
 }
+dlg.addEventListener("close", stopCamera);
 $("#scan").onclick = () => {
   modal(
-    '<h2>Scan a book</h2><p>Take a photo or choose an image. Keep the barcode straight and fill the frame.</p><label>ISBN barcode<input id=bar type=file accept="image/*"></label><label>Front cover · Chinese or English<input id=front type=file accept="image/*"></label><p id=progress></p><button id=use>Enter details manually</button>',
+    '<h2>Scan a book</h2><p>Point the camera at the ISBN on the back cover.</p><video id=live muted autoplay playsinline hidden></video><p id=progress aria-live=polite></p><button id=retry>Restart camera</button><label>ISBN barcode<input id=bar type=file accept="image/*"></label><label>Front cover · Chinese or English<input id=front type=file accept="image/*"></label><button id=use>Enter details manually</button>',
   );
   photo = "";
-  $("#use").onclick = () => edit();
+  const live = () =>
+    startCamera(script, (q) => {
+      dlg.close();
+      lookup(q);
+    });
+  $("#retry").onclick = live;
+  live();
+  $("#use").onclick = () => {
+    stopCamera();
+    edit();
+  };
   for (let id of ["bar", "front"])
     $("#" + id).onchange = async (e) => {
       let file = e.target.files[0],
         p = $("#progress");
       if (!file) return;
+      stopCamera();
       photo = "";
       try {
         let url = await resize(file, 1500);
@@ -476,7 +500,7 @@ $("#share").onclick = () => {
       })),
     ];
     let url =
-      location.href.split("#")[0] +
+      "https://gutentag-cloud.github.io/leafpair/" +
       "#s=" +
       btoa(
         Array.from(deflateSync(strToU8(JSON.stringify(payload))), (c) =>
@@ -517,7 +541,7 @@ function view([name, list], incoming = false) {
 $("#friends").onclick = () => {
   active("friends");
   out.innerHTML =
-    "<h2>Friends</h2><p>Open a friend’s Leafpair link and save their snapshot here. A new snapshot with the same name replaces the previous one.</p>";
+    "<h2>Friends</h2><p>Open a friend’s Reading App link and save their snapshot here. A new snapshot with the same name replaces the previous one.</p>";
   for (let f of friends) {
     let b = document.createElement("button");
     b.textContent = f[0] + " · " + f[1].length + " books";
@@ -535,7 +559,7 @@ $("#settings").onclick = () => {
     (data.lpLocal = e.target.checked ? "yes" : "no");
   $("#export").onclick = () => {
     let a = document.createElement("a");
-    a.download = "leafpair.json";
+    a.download = "reading-app.json";
     a.href = URL.createObjectURL(new Blob([JSON.stringify(books)]));
     a.click();
   };
@@ -594,3 +618,14 @@ function openLink() {
 }
 window.onhashchange = openLink;
 openLink();
+
+account(modal, (uid) => {
+  const next = uid ? "reading-" + uid + "-" : "";
+  if (prefix === next) return;
+  prefix = next;
+  books = read("books");
+  friends = read("friends");
+  tab = 0;
+  dlg.close();
+  home();
+});

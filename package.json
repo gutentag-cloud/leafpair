@@ -1,13 +1,19 @@
 {
   "private": true,
   "scripts": {
-    "build": "esbuild main.js --bundle --minify --outfile=app.js && cp node_modules/@zxing/browser/umd/zxing-browser.min.js scanner.js && cp node_modules/tesseract.js/dist/tesseract.min.js ocr.js"
+    "build": "esbuild main.js --bundle --minify --outfile=app.js && cp node_modules/@zxing/browser/umd/zxing-browser.min.js scanner.js && cp node_modules/tesseract.js/dist/tesseract.min.js ocr.js",
+    "ios": "npm run build && mkdir -p www && cp index.html icon.png touch.png cat.svg manifest.webmanifest app.js scanner.js ocr.js style.css www/ && cap sync ios"
   },
   "dependencies": {
-    "lucide": "1.91.0",
-    "fflate": "0.8.4",
-    "esbuild": "0.28.2",
+    "@capacitor-firebase/authentication": "^8.7.0",
+    "@capacitor/cli": "^8.7.1",
+    "@capacitor/core": "^8.7.1",
+    "@capacitor/ios": "^8.7.1",
     "@zxing/browser": "0.2.1",
+    "esbuild": "0.28.2",
+    "fflate": "0.8.4",
+    "firebase": "^12.19.0",
+    "lucide": "1.91.0",
     "tesseract.js": "7.0.0"
   }
 }
