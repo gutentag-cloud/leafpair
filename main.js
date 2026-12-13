@@ -1,3 +1,4 @@
+import {work,works,display,product,importBook,original,japanese,jpCode} from "./imports.js";
 import { chinese, normal, editions, subject, enrich } from "./chinese.js";
 import { account } from "./account.js";
 let prefix = "";
@@ -80,7 +81,7 @@ function publicCover(url) {
       u.protocol === "https:" &&
       !u.username &&
       !u.password &&
-      /^(covers\.openlibrary\.org|books\.google\.com|books\.googleusercontent\.com|img\d*\.doubanio\.com|pic\.arkread\.com|cdn\.shopify\.com|is\d+(-ssl)?\.mzstatic\.com)$/.test(
+      /^(s[0-9]*\.eslite\.com|(?:[a-z0-9-]+\.)*books\.com\.tw|thumbnail\.image\.rakuten\.co\.jp|cover\.openbd\.jp|covers\.openlibrary\.org|books\.google\.com|books\.googleusercontent\.com|img\d*\.doubanio\.com|pic\.arkread\.com|cdn\.shopify\.com|is\d+(-ssl)?\.mzstatic\.com)$/.test(
         u.hostname,
       )
     )
@@ -107,14 +108,16 @@ function knownEdition(b) {
 }
 function cover(b) {
   const known = knownEdition(b);
+  const asset = work(b)?.asset;
   const code = isbn(String(b.isbn || "")) || known?.isbn;
   const urls = [
     ...new Set(
       [
         /^data:image\/(jpeg|png|webp);base64,/.test(b.cover) ? b.cover : null,
-        known?.isbn === "9787521752137" ? "rain.jpg" : null,
+        asset,
         known?.cover,
         publicCover(b.cover),
+        jpCode(code) ? "https://thumbnail.image.rakuten.co.jp/@0_mall/book/cabinet/"+jpCode(code).slice(-4)+"/"+jpCode(code)+".jpg" : null,
         code
           ? "https://covers.openlibrary.org/b/isbn/" +
             code +
@@ -154,6 +157,7 @@ function shelfTools(list, refresh) {
   tools.innerHTML =
     '<div role="group" aria-label="Shelf view"><button value="grid">▦ Grid</button><button value="list">☰ List</button></div><select aria-label="Sort books"><option value="recent">Recently edited</option><option value="author">Author A–Z</option><option value="title">Title A–Z</option><option value="started">Started · newest</option><option value="bought">Bought · newest</option><option value="date">Finished · newest</option></select>';
   out.append(tools);
+  nameControls(tools, refresh);
   const key = data.lpSort || "recent";
   const select = tools.querySelector("select");
   select.value = key;
@@ -161,7 +165,7 @@ function shelfTools(list, refresh) {
     data.lpSort = select.value;
     refresh();
   };
-  for (const button of tools.querySelectorAll("button")) {
+  for (const button of tools.querySelectorAll("button[value]")) {
     button.setAttribute(
       "aria-pressed",
       button.value === (data.lpView || "grid"),
@@ -181,8 +185,8 @@ function shelfTools(list, refresh) {
       .trim();
   if (key !== "recent")
     list.sort((a, b) => {
-      const x = text(a[key]),
-        y = text(b[key]);
+      const x = text(display(a,data.lpNames||"ja")[key]),
+        y = text(display(b,data.lpNames||"ja")[key]);
       return (
         Number(!x) - Number(!y) ||
         (["date", "bought", "started"].includes(key)
@@ -192,6 +196,33 @@ function shelfTools(list, refresh) {
       );
     });
 }
+const jpCache = new Map();
+let running=0
+const queue=[]
+function fetchOldNames(book,update){
+  const n=jpCode(isbn(String(book.isbn||"")))
+  if(!n||!book.id||book.jaTitle||work(book)||!/[a-z]/i.test(book.title))return
+  if(!jpCache.has(n)){
+    jpCache.set(n,new Promise(resolve=>{
+      queue.push(async()=>{
+        try{resolve((await original(n))[0])}catch{resolve(null)}
+        finally{running--;runNext()}
+      })
+    }))
+    runNext()
+  }
+  function runNext(){if(running<3&&queue.length){running++;queue.shift()()}}
+  jpCache.get(n).then(x=>{if(x)update(x)})
+}
+function nameControls(container,refresh){
+  const label=document.createElement("label")
+  label.className="nameMode"
+  label.innerHTML='Book names <select aria-label="Book names"><option value="ja">日本語</option><option value="en">English</option><option value="saved">As saved</option></select>'
+  const sel=label.querySelector("select")
+  sel.value=data.lpNames||"ja"
+  sel.onchange=()=>{data.lpNames=sel.value;refresh()}
+  container.append(label)
+}
 function grid(list, fn, detail = (b) => b.author) {
   let g = document.createElement("div");
   g.className = data.lpView === "list" ? "grid compact" : "grid";
@@ -199,20 +230,21 @@ function grid(list, fn, detail = (b) => b.author) {
   list.forEach((b, i) => {
     let btn = document.createElement("button");
     btn.className = "card";
+    const shown=display(b,data.lpNames||"ja");
     btn.innerHTML =
       '<div class=cover style="--c:' +
       ["#a35e48", "#487184", "#c38b52", "#516550", "#9c504d", "#4f6e71"][
         i % 6
       ] +
       '">' +
-      E(b.title) +
+      E(shown.title) +
       cover(b) +
       "</div><span class=bookName>" +
-      E(b.title) +
+      E(shown.title) +
       "</span>" +
       "<em>" +
-      E(detail(b)) +
-      "</em>" +
+      E(detail(shown)) +
+      "</em>" + (shown.title!==b.title?'<em class=original>'+E(b.title)+'</em>':"") +
       (data.lpView === "list" && b.id
         ? "<small class=dates>" +
           [
@@ -225,6 +257,12 @@ function grid(list, fn, detail = (b) => b.author) {
             .join(" · ") +
           "</small>"
         : "");
+    if(data.lpNames!=="en"&&data.lpNames!=="saved")fetchOldNames(b,x=>{
+      if(!btn.isConnected)return
+      const translated={...b,title:x.title,author:b.jaAuthor||x.author||b.author}
+      btn.querySelector(".bookName").textContent=translated.title
+      btn.querySelector("em").textContent=detail(translated)
+    })
     btn.onclick = () => fn(b);
     g.append(btn);
   });
@@ -304,11 +342,38 @@ function esliteLinks(raw, title = "") {
     (byCode && alt !== byCode ? link(booksTW(alt),"博客來 · Search by title") : "")+
     link("https://www.google.com/search?q="+encodeURIComponent("site:www.eslite.com/product/ "+alt),"Eslite via Google")+"</div>";
 }
+function importPanel(value=""){
+ photo=""
+ modal('<h2>Import a book</h2><p>Paste an Eslite, 博客來 or Douban product link. You can also copy the book title, author and ISBN together from the product page.</p><form id=importForm><textarea rows=5 required aria-label="Book link or details" placeholder="Paste link or book details"></textarea><p id=importStatus role=status></p><button class=green>Import details</button></form>')
+ const form=$("#importForm"),box=form.querySelector("textarea"),msg=$("#importStatus"),button=form.querySelector("button")
+ box.value=value
+ form.onsubmit=async event=>{
+  event.preventDefault()
+  const text=box.value.trim()
+  if(isbn(text)||subject(text)){dlg.close();lookup(text);return}
+  button.disabled=true
+  msg.textContent="Looking up the book…"
+  try{
+   const b=await importBook(text)
+   if(!form.isConnected||!dlg.open)return
+   if(japanese(b.isbn))try{
+    const [jp]=await original(b.isbn)
+    if(jp){b.jaTitle=jp.title;b.jaAuthor=jp.author}
+   }catch{}
+   if(form.isConnected&&dlg.open)edit(b)
+  }catch{
+   msg.textContent="Couldn’t read this page. Copy the title, author and ISBN as text, or paste the ISBN alone."
+   button.disabled=false;box.select()
+  }
+ }
+ if(value)form.requestSubmit()
+}
+$("#importBook").onclick=()=>importPanel()
 function edit(b = {}) {
   let old = books.find((x) =>
     b.id ? x.id === b.id : b.isbn && b.isbn === x.isbn,
   );
-  b = old || b;
+  b = old ? {...old,cover:old.cover||b.cover} : b;
   let img = (!old && photo) || b.cover || knownEdition(b)?.cover || "";
   const owned = old ? old.owned === true : true;
   const initial = b.status || (tab > 1 ? shelves[tab] : "Unread");
@@ -373,6 +438,19 @@ function edit(b = {}) {
   editor.elements.isbn.addEventListener("input",updateStore);
   editor.elements.title.addEventListener("input",updateStore);
   updateStore();
+  const names=document.createElement("details")
+  names.className="translations"
+  names.innerHTML="<summary>Japanese & English names</summary><p>These optional names change how this book appears on your shelf. Your saved title stays unchanged.</p>"
+  for(const [field,label] of [["jaTitle","日本語 · Title"],["jaAuthor","日本語 · Author"],["enTitle","English title"],["enAuthor","English author"]]){
+   const el=document.createElement("label")
+   el.textContent=label
+   const entry=document.createElement("input")
+   entry.name=field;entry.value=b[field]||""
+   const other=display(b,field.startsWith("ja")?"ja":"en")
+   entry.placeholder=field.endsWith("Title")?other.title||"":other.author||""
+   el.append(entry);names.append(el)
+  }
+  editor.elements.isbn.closest("label").after(names)
   const dates = editor.elements;
   dates.started.onchange = () => {
     dates.date.min = dates.started.value;
@@ -428,16 +506,17 @@ async function json(url, opts = {}) {
 async function lookup(q) {
   q = q.trim().normalize("NFKC");
   if (!q) return;
+  if(product(q)){importPanel(q);return}
   active("");
   let key = seq;
   input.value = q;
   let n = isbn(q),
     term = encodeURIComponent(n || q),
-    result = [...editions, ...picks].filter((b) =>
-      n ? b.isbn === n : normal(b.title + b.author).includes(normal(q)),
+    result = [...editions, ...picks,...works.slice(0,2)].filter((b) =>
+      n ? b.isbn === n : [b.title+b.author,work(b)?.ja,work(b)?.en,b.jaTitle,b.enTitle].some(x=>x&&normal(x).includes(normal(q))),
     ),
     mine = books.filter((b) =>
-      n ? b.isbn === n : normal(b.title + b.author).includes(normal(q)),
+      n ? b.isbn === n : [b.title+b.author,work(b)?.ja,work(b)?.en,b.jaTitle,b.enTitle].some(x=>x&&normal(x).includes(normal(q))),
     );
   out.innerHTML =
     '<div class=row><h2>Search results</h2><button id=back>Back to shelf</button></div><div id=matches></div><p id=msg>Checking catalogs…</p><a target=_blank href="https://' +
@@ -448,6 +527,12 @@ async function lookup(q) {
     term +
     '+book">Web search ↗</a><button id=manual>Add manually</button>';
   $("#back").onclick = home;
+  const importer=document.createElement("button")
+  importer.textContent="Import from link or text"
+  importer.className="importAction"
+  importer.onclick=()=>importPanel()
+  $("#manual").before(importer)
+  nameControls($("#matches"),draw)
   $("#manual").onclick = () => edit(seed(q));
   if (!subject(q)) $("#msg").insertAdjacentHTML("afterend",esliteLinks(n,n ? "" : q));
   function draw() {
@@ -470,6 +555,12 @@ async function lookup(q) {
           .join(" · "),
     );
     $("#matches").after($(".grid"));
+    $(".grid").querySelectorAll(".card").forEach((card,i)=>{
+      const hint=document.createElement("span")
+      hint.className="addHint"
+      hint.textContent=all[i].id?"Edit book":"＋ Import"
+      card.append(hint)
+    })
   }
   draw();
   const link = subject(q);
@@ -505,6 +596,7 @@ async function lookup(q) {
           })),
         ),
       ];
+  if (japanese(n))jobs.push(original(n))
   if (n && data.lpLocal === "yes")
     jobs.push(json(local + "/?isbn=" + n).then((x) => [x]));
   if (
@@ -529,8 +621,16 @@ async function lookup(q) {
   let done = await Promise.allSettled(
     jobs.map((j) =>
       j.then((a) => {
-        if (a[0]?.source?.startsWith("豆瓣")) result.unshift(...a);
+        if (a[0]?.source?.startsWith("豆瓣")&&!japanese(n)) result.unshift(...a);
         else result.push(...a);
+        if(japanese(n)){
+          const jp=result.find(b=>b.source?.startsWith("openBD"))
+          if(jp){
+            const en=result.find(b=>b!==jp&&/^[a-z]/i.test(b.title))
+            if(en){jp.enTitle=en.title;jp.enAuthor=en.author||""}
+            result=[jp,...result.filter(x=>x!==jp)]
+          }
+        }
         draw();
       }),
     ),
@@ -540,7 +640,7 @@ async function lookup(q) {
       (done.some((x) => x.status === "rejected")
         ? "Some catalogs were unavailable. "
         : "") +
-      "Missing a book? Paste its Douban book link into search to import it.";
+      "Tap a result to review and save. You can also import a product link or copied details.";
 }
 $("#search").onsubmit = (e) => {
   e.preventDefault();

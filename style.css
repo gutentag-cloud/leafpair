@@ -400,3 +400,14 @@ body {
 .esliteLinks a{font-size:13px;text-underline-offset:3px}
 .esliteLinks a:first-child{padding:10px 14px;background:#e6eddf;border-radius:10px;text-decoration:none;font-weight:650}
 .esliteLinks a:nth-child(2){padding:10px 14px;background:#e6eddf;border-radius:10px;text-decoration:none;font-weight:650}.esliteLinks{gap:8px}#content .esliteLinks a{margin-right:0}
+.nameMode{display:flex;align-items:center;gap:10px;margin:0;font-weight:550;font-size:13px}
+.nameMode select{width:auto;max-width:none;background:#fcfbf7;padding:8px;font-size:14px}
+#matches .nameMode{margin:14px 0}
+.translations{font-size:14px;padding:8px 0}
+.translations summary{cursor:pointer;font-weight:600}
+.importAction,#importBook{font-weight:650;text-decoration:underline;text-underline-offset:4px}
+.compact .original{grid-column:2;font-size:12px}
+.compact .cover{grid-row:1/5}
+@media(max-width:520px){section .row{gap:1px;flex-wrap:wrap}section .row button{padding:10px 7px;font-size:13px;gap:5px}.shelfTools .nameMode{width:100%;justify-content:space-between}}
+.addHint{display:inline-block;margin-top:7px;color:#28543c;background:#e6eddf;padding:5px 10px;border-radius:8px;font-size:13px}
+.compact .addHint{grid-column:2;justify-self:start;margin:2px 0}
