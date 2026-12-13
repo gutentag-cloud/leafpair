@@ -1,3 +1,4 @@
+import { chinese, normal, editions, subject, enrich } from "./chinese.js";
 import { account } from "./account.js";
 let prefix = "";
 import { startCamera, stopCamera } from "./camera.js";
@@ -70,7 +71,7 @@ function persist(next) {
 function cover(b) {
   let url =
     b.cover ||
-    picks.find((x) => x.isbn === b.isbn)?.cover ||
+    [...picks, ...editions].find((x) => x.isbn === b.isbn)?.cover ||
     (/^\d{9}[\dX](\d{3})?$/.test(b.isbn)
       ? "https://covers.openlibrary.org/b/isbn/" +
         b.isbn +
@@ -212,6 +213,18 @@ function edit(b = {}) {
       (old ? "<button type=button id=del>Remove</button>" : "") +
       "</form>",
   );
+  const editor = $("#editor");
+  if (!old)
+    enrich(b, (info) => {
+      if (!editor.isConnected || !dlg.open) return;
+      if (!editor.elements.isbn.value) editor.elements.isbn.value = info.isbn;
+      if (!editor.elements.author.value)
+        editor.elements.author.value = info.author;
+      if (info.cover && img === b.cover) {
+        img = info.cover;
+        $("#thumb").innerHTML = cover(info);
+      }
+    });
   $("#upload").onchange = async (e) => {
     if (e.target.files.length) {
       img = await resize(e.target.files[0], 360);
@@ -247,22 +260,18 @@ async function json(url, opts = {}) {
   return r.json();
 }
 async function lookup(q) {
-  q = q.trim();
+  q = q.trim().normalize("NFKC");
   if (!q) return;
   active("");
   let key = seq;
   input.value = q;
   let n = isbn(q),
     term = encodeURIComponent(n || q),
-    result = picks.filter((b) =>
-      n
-        ? b.isbn === n
-        : (b.title + b.author).toLowerCase().includes(q.toLowerCase()),
+    result = [...editions, ...picks].filter((b) =>
+      n ? b.isbn === n : normal(b.title + b.author).includes(normal(q)),
     ),
     mine = books.filter((b) =>
-      n
-        ? b.isbn === n
-        : (b.title + b.author).toLowerCase().includes(q.toLowerCase()),
+      n ? b.isbn === n : normal(b.title + b.author).includes(normal(q)),
     );
   out.innerHTML =
     '<div class=row><h2>Search results</h2><button id=back>Back to shelf</button></div><div id=matches></div><p id=msg>Checking catalogs…</p><a target=_blank href="https://' +
@@ -296,39 +305,47 @@ async function lookup(q) {
     $("#matches").after($(".grid"));
   }
   draw();
-  let jobs = [
-    json(
-      "https://openlibrary.org/search.json?limit=12&fields=title,author_name,isbn,cover_i&" +
-        (n ? "isbn=" : "q=") +
-        term,
-    ).then((r) =>
-      r.docs.map((x) => ({
-        source: "Open Library",
-        title: x.title,
-        author: x.author_name?.join(", "),
-        isbn: n || x.isbn?.[0],
-        cover: x.cover_i
-          ? "https://covers.openlibrary.org/b/id/" + x.cover_i + "-M.jpg"
-          : "",
-      })),
-    ),
-    json(
-      "https://www.googleapis.com/books/v1/volumes?q=" +
-        (n ? "isbn:" : "") +
-        term,
-    ).then((r) =>
-      (r.items || []).map(({ volumeInfo: x }) => ({
-        source: "Google Books",
-        title: x.title,
-        author: x.authors?.join(", "),
-        isbn: n || x.industryIdentifiers?.[0]?.identifier,
-        cover: x.imageLinks?.thumbnail?.replace("http:", "https:"),
-      })),
-    ),
-  ];
+  const link = subject(q);
+  let jobs = link
+    ? []
+    : [
+        json(
+          "https://openlibrary.org/search.json?limit=12&fields=title,author_name,isbn,cover_i&" +
+            (n ? "isbn=" : "q=") +
+            term,
+        ).then((r) =>
+          r.docs.map((x) => ({
+            source: "Open Library",
+            title: x.title,
+            author: x.author_name?.join(", "),
+            isbn: n || x.isbn?.[0],
+            cover: x.cover_i
+              ? "https://covers.openlibrary.org/b/id/" + x.cover_i + "-M.jpg"
+              : "",
+          })),
+        ),
+        json(
+          "https://www.googleapis.com/books/v1/volumes?q=" +
+            (n ? "isbn:" : "") +
+            term,
+        ).then((r) =>
+          (r.items || []).map(({ volumeInfo: x }) => ({
+            source: "Google Books",
+            title: x.title,
+            author: x.authors?.join(", "),
+            isbn: n || x.industryIdentifiers?.[0]?.identifier,
+            cover: x.imageLinks?.thumbnail?.replace("http:", "https:"),
+          })),
+        ),
+      ];
   if (n && data.lpLocal === "yes")
     jobs.push(json(local + "/?isbn=" + n).then((x) => [x]));
-  if (!n)
+  if (
+    link ||
+    (!result.length && (n || (/[\u3400-\u9fff]/.test(q) && !q.includes("://"))))
+  )
+    jobs.push(chinese(q, n));
+  if (!n && !link)
     jobs.push(
       json(
         "https://itunes.apple.com/search?country=hk&media=ebook&limit=10&term=" +
@@ -345,7 +362,8 @@ async function lookup(q) {
   let done = await Promise.allSettled(
     jobs.map((j) =>
       j.then((a) => {
-        result.push(...a);
+        if (a[0]?.source?.startsWith("豆瓣")) result.unshift(...a);
+        else result.push(...a);
         draw();
       }),
     ),
@@ -355,7 +373,7 @@ async function lookup(q) {
       (done.some((x) => x.status === "rejected")
         ? "Some catalogs were unavailable. "
         : "") +
-      "Missing an edition? Try Douban or the web, then add it manually.";
+      "Missing a book? Paste its Douban book link into search to import it.";
 }
 $("#search").onsubmit = (e) => {
   e.preventDefault();

@@ -31,3 +31,7 @@ Guest mode remains available until a Firebase project is connected. Enable Googl
 ### Connecting the registered Apple app
 
 The web build uses Firebase project reading-app-e84df. Google authentication is enabled. For an iPhone build run `python3 configure-ios.py /path/to/GoogleService-Info.plist` before syncing. Alternatively, sign in to the Firebase CLI with the project owner account using `firebase login:add` and `firebase login:use`, then run `python3 configure-ios.py`. The script validates the bundle, adds the URL scheme and links the private local copy of the plist into the app target.
+
+## Chinese book search
+
+Search by title, scan an ISBN or paste a book.douban.com/subject/ link into Search. Select the edition to review and save it. Traditional Chinese is normalized locally with OpenCC. Chinese searches and ISBNs can be looked up on Douban through Jina Reader, with Microlink as a fallback for ISBNs. Only lookup terms or identifiers are sent to these services. Availability and cover access vary by provider. The built-in [雨中噴泉 edition](https://book.douban.com/subject/36242850/) uses the [Ferry Books cover](https://ferrybooks.com/products/雨中喷泉).
