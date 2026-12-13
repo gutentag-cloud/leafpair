@@ -62,7 +62,7 @@ function persist(next) {
     data["lp-books"] = JSON.stringify(next);
     books = next;
     dlg.close();
-    if (tab !== 1 || !next[0]?.owned) tab = 0;
+    if (!next.some((b) => onShelf(b, tab))) tab = 0;
     home();
   } catch {
     alert("Storage full. Try a smaller cover or export your shelf.");
@@ -89,12 +89,20 @@ function publicCover(url) {
   return "";
 }
 function knownEdition(b) {
-  const code = isbn(String(b.isbn || ""));
-  return [...editions, ...picks].find((x) =>
-    code
-      ? x.isbn === code
-      : normal(x.title) === normal(String(b.title || "")) &&
-        (!b.author || normal(String(b.author)).includes(normal(x.author))),
+  const code = isbn(
+    String(b.isbn || "")
+      .normalize("NFKC")
+      .replace(/^ISBN(?:-1[03])?[: ]*/i, ""),
+  );
+  const title = normal(String(b.title || "")).split(/[：:（(【·—]/)[0];
+  const all = [...editions, ...picks];
+  return (
+    all.find((x) => code && x.isbn === code) ||
+    all.find(
+      (x) =>
+        normal(x.title) === title &&
+        (!code || code.length === 10 || x.isbn === code),
+    )
   );
 }
 function cover(b) {
@@ -104,6 +112,7 @@ function cover(b) {
     ...new Set(
       [
         /^data:image\/(jpeg|png|webp);base64,/.test(b.cover) ? b.cover : null,
+        known?.isbn === "9787521752137" ? "rain.jpg" : null,
         known?.cover,
         publicCover(b.cover),
         code
@@ -139,9 +148,53 @@ function nextCover(e) {
 }
 document.addEventListener("error", nextCover, true);
 document.addEventListener("load", nextCover, true);
+function shelfTools(list, refresh) {
+  const tools = document.createElement("div");
+  tools.className = "shelfTools";
+  tools.innerHTML =
+    '<div role="group" aria-label="Shelf view"><button value="grid">▦ Grid</button><button value="list">☰ List</button></div><select aria-label="Sort books"><option value="recent">Recently edited</option><option value="author">Author A–Z</option><option value="title">Title A–Z</option><option value="started">Started · newest</option><option value="bought">Bought · newest</option><option value="date">Finished · newest</option></select>';
+  out.append(tools);
+  const key = data.lpSort || "recent";
+  const select = tools.querySelector("select");
+  select.value = key;
+  select.onchange = () => {
+    data.lpSort = select.value;
+    refresh();
+  };
+  for (const button of tools.querySelectorAll("button")) {
+    button.setAttribute(
+      "aria-pressed",
+      button.value === (data.lpView || "grid"),
+    );
+    button.onclick = () => {
+      data.lpView = button.value;
+      refresh();
+    };
+  }
+  const collator = new Intl.Collator(navigator.language, {
+    numeric: true,
+    sensitivity: "base",
+  });
+  const text = (v) =>
+    String(v || "")
+      .replace(/^\s*(?:\[[^\]]+\]|【[^】]+】|[(（][^）)]+[）)])\s*/, "")
+      .trim();
+  if (key !== "recent")
+    list.sort((a, b) => {
+      const x = text(a[key]),
+        y = text(b[key]);
+      return (
+        Number(!x) - Number(!y) ||
+        (["date", "bought", "started"].includes(key)
+          ? y.localeCompare(x)
+          : collator.compare(x, y)) ||
+        collator.compare(a.title, b.title)
+      );
+    });
+}
 function grid(list, fn, detail = (b) => b.author) {
   let g = document.createElement("div");
-  g.className = "grid";
+  g.className = data.lpView === "list" ? "grid compact" : "grid";
   out.append(g);
   list.forEach((b, i) => {
     let btn = document.createElement("button");
@@ -154,11 +207,24 @@ function grid(list, fn, detail = (b) => b.author) {
       '">' +
       E(b.title) +
       cover(b) +
-      "</div>" +
+      "</div><span class=bookName>" +
       E(b.title) +
+      "</span>" +
       "<em>" +
       E(detail(b)) +
-      "</em>";
+      "</em>" +
+      (data.lpView === "list" && b.id
+        ? "<small class=dates>" +
+          [
+            ["bought", "Bought"],
+            ["started", "Started"],
+            ["date", "Finished"],
+          ]
+            .filter(([key]) => b[key])
+            .map(([key, label]) => label + " " + E(b[key]))
+            .join(" · ") +
+          "</small>"
+        : "");
     btn.onclick = () => fn(b);
     g.append(btn);
   });
@@ -195,6 +261,7 @@ function home() {
         home();
       }),
   );
+  shelfTools(list, home);
   if (!books.length && !tab) {
     out.insertAdjacentHTML(
       "beforeend",
@@ -230,8 +297,8 @@ function edit(b = {}) {
   );
   b = old || b;
   let img = (!old && photo) || b.cover || knownEdition(b)?.cover || "";
-  const owned = old ? old.owned === true : tab === 1;
-  const initial = b.status || (owned ? "Unread" : "Reading");
+  const owned = old ? old.owned === true : true;
+  const initial = b.status || (tab > 1 ? shelves[tab] : "Unread");
   modal(
     "<h2>" +
       (old ? "Edit book" : "Add book") +
@@ -270,9 +337,13 @@ function edit(b = {}) {
             "</option>",
         )
         .join("") +
-      '</select></label><label>Finished on<input type=date name=date value="' +
+      '</select></label><div class="bookDates"><label>Bought on<input type=date name=bought value="' +
+      E(b.bought) +
+      '"></label><label>Started reading<input type=date name=started value="' +
+      E(b.started) +
+      '"></label><label>Finished on<input type=date name=date value="' +
       E(b.date) +
-      '"></label><label>Lent to · clear when returned<input name=loan value="' +
+      '"></label></div><label>Lent to · clear when returned<input name=loan value="' +
       E(b.loan) +
       '"></label><label>Private notes<textarea name=notes>' +
       E(b.notes) +
@@ -281,6 +352,11 @@ function edit(b = {}) {
       "</form>",
   );
   const editor = $("#editor");
+  const dates = editor.elements;
+  dates.started.onchange = () => {
+    dates.date.min = dates.started.value;
+  };
+  dates.started.onchange();
   if (!old)
     enrich(b, (info) => {
       if (!editor.isConnected || !dlg.open) return;
@@ -612,6 +688,9 @@ function view([name, list], incoming = false) {
     "’s library</h2><button id=keep>" +
     (incoming ? "Save snapshot" : "Remove snapshot") +
     "</button></div><p>Select a book to add it to your shelf.</p>";
+  const originalOrder = list;
+  list = [...list];
+  shelfTools(list, () => view([name, originalOrder], incoming));
   grid(
     list,
     (b) => edit(b),

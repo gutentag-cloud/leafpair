@@ -379,3 +379,20 @@ body {
 @media(max-width:520px){.tabs button{font-size:13px;padding:8px 10px;gap:6px}}
 /* The retailer photo includes a tabletop around the book. */
 .cover img[src*="/IMG_3535.jpg"],#thumb img[src*="/IMG_3535.jpg"]{object-fit:cover;transform:scale(1.43) translateY(1%)}
+.shelfTools{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:14px 0}
+.shelfTools div{display:flex;border-radius:11px;background:#e9eee4;padding:3px}
+.shelfTools button{padding:7px 12px;font-size:14px;border-radius:8px}
+.shelfTools [aria-pressed=true]{background:white;box-shadow:0 1px 4px #213c3029}
+.shelfTools select{width:auto;max-width:50%;font-size:14px;padding:9px;background:#fcfbf7}
+.grid.compact{display:block;margin:12px 0 32px}
+.compact .card{width:100%;display:grid;grid-template-columns:40px minmax(0,1fr);gap:1px 13px;padding:9px 4px;border-bottom:1px solid #e4e6dc;border-radius:0;align-items:center;justify-content:initial}
+.compact .cover{width:40px;margin:0;grid-row:1/4;border-radius:3px;font-size:9px;padding:3px;box-shadow:0 1px 3px #0002}
+.compact .bookName{font-size:16px;line-height:1.25;align-self:end}
+.compact em,.compact .dates{grid-column:2;align-self:start;margin:0}
+.dates{font-size:11px;font-weight:400;letter-spacing:0}
+.dates:empty{display:none}
+.bookDates{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.bookDates label{margin:0;min-width:0}
+.bookDates input{min-height:46px;display:block;appearance:none;text-align:left}
+.cover img[src$="rain.jpg"],#thumb img[src$="rain.jpg"]{object-fit:cover;transform:scale(1.43) translateY(1%)}
+@media(max-width:400px){.shelfTools button{padding:7px 9px}.shelfTools select{font-size:13px;padding:9px 4px}}

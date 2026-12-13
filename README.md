@@ -35,3 +35,9 @@ The web build uses Firebase project reading-app-e84df. Google authentication is 
 ## Chinese book search
 
 Search by title, scan an ISBN or paste a book.douban.com/subject/ link into Search. Select the edition to review and save it. Traditional Chinese is normalized locally with OpenCC. Chinese searches and ISBNs can be looked up on Douban through Jina Reader, with Microlink as a fallback for ISBNs. Only lookup terms or identifiers are sent to these services. Availability and cover access vary by provider. The built-in [雨中噴泉 edition](https://book.douban.com/subject/36242850/) uses the [Ferry Books cover](https://ferrybooks.com/products/雨中喷泉).
+
+## Shelf controls
+
+Choose Grid or List and use the sort menu to order by author, title, recent edits or dates. Author order follows the displayed name, ignoring leading country tags. The view and sort order are remembered on this device. Purchase, start and finish dates are optional and included in local backups. The app omits them from shared links. New entries start with ownership checked. Existing books keep their original setting.
+
+The 9787521752137 cover thumbnail is included with the app so it can load directly from the site. Image credit and source: [Ferry Books](https://ferrybooks.com/products/雨中喷泉).
