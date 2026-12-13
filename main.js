@@ -346,6 +346,17 @@ function importPanel(value=""){
  photo=""
  modal('<h2>Import a book</h2><p>Paste an Eslite, 博客來 or Douban product link. You can also copy the book title, author and ISBN together from the product page.</p><form id=importForm><textarea rows=5 required aria-label="Book link or details" placeholder="Paste link or book details"></textarea><p id=importStatus role=status></p><button class=green>Import details</button></form>')
  const form=$("#importForm"),box=form.querySelector("textarea"),msg=$("#importStatus"),button=form.querySelector("button")
+ let clipCover=""
+ box.addEventListener("paste",event=>{
+  const html=event.clipboardData?.getData("text/html")||""
+  clipCover=""
+  const template=document.createElement("template")
+  template.innerHTML=html
+  for(const image of template.content.querySelectorAll("img")){
+    const src=publicCover(image.getAttribute("src"))
+    if(src&&!/logo|icon|avatar|badge|banner/i.test(src)){clipCover=src;break}
+  }
+ })
  box.value=value
  form.onsubmit=async event=>{
   event.preventDefault()
@@ -355,20 +366,21 @@ function importPanel(value=""){
   msg.textContent="Looking up the book…"
   try{
    const b=await importBook(text)
+   if(clipCover&&!b.cover)b.cover=clipCover
    if(!form.isConnected||!dlg.open)return
    if(japanese(b.isbn))try{
     const [jp]=await original(b.isbn)
     if(jp){b.jaTitle=jp.title;b.jaAuthor=jp.author}
    }catch{}
    if(form.isConnected&&dlg.open)edit(b)
-  }catch{
-   msg.textContent="Couldn’t read this page. Copy the title, author and ISBN as text, or paste the ISBN alone."
+  }catch(err){
+   msg.textContent=err.message==="limited"?"The link service reached its daily limit. Paste the title, author and ISBN together as text, or scan the barcode.":"Couldn’t read this page. Copy the title, author and ISBN as text, or paste the ISBN alone."
    button.disabled=false;box.select()
   }
  }
  if(value)form.requestSubmit()
 }
-$("#importBook").onclick=()=>importPanel()
+if($("#importBook"))$("#importBook").onclick=()=>importPanel()
 function edit(b = {}) {
   let old = books.find((x) =>
     b.id ? x.id === b.id : b.isbn && b.isbn === x.isbn,

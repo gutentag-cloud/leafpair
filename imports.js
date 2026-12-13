@@ -154,7 +154,7 @@ function fromText(text) {
 }
 export async function importBook(text) {
   const url = product(text);
-  const copied = fromText(text);
+  const copied = fromText(text.replace(/https?:\/\/\S+/g,""));
   if (copied.title && (copied.author || copied.isbn)) return copied;
   if (!url) throw Error();
   const params = new URLSearchParams({
@@ -167,6 +167,7 @@ export async function importBook(text) {
   const res = await fetch("https://api.microlink.io/?" + params, {
     signal: AbortSignal.timeout(25000),
   });
+  if(res.status===429)throw Error("limited");
   const { data } = await res.json();
   const schema = [data?.schema]
     .flat()
