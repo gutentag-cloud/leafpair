@@ -1,7 +1,7 @@
 {
   "private": true,
   "scripts": {
-    "build": "esbuild main.js --bundle --minify --outfile=app.js && cp node_modules/@zxing/browser/umd/zxing-browser.min.js scanner.js && cp node_modules/tesseract.js/dist/tesseract.min.js ocr.js",
+    "build": "esbuild main.js --loader:.jpg=dataurl --bundle --minify --outfile=app.js && cp node_modules/@zxing/browser/umd/zxing-browser.min.js scanner.js && cp node_modules/tesseract.js/dist/tesseract.min.js ocr.js",
     "ios": "npm run build && mkdir -p www && cp index.html icon.png touch.png cat.svg rain.jpg 416840704.jpg 416840675.jpg 431669987.jpg manifest.webmanifest app.js scanner.js ocr.js style.css www/ && cap sync ios"
   },
   "dependencies": {

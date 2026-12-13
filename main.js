@@ -1,3 +1,15 @@
+import {syncShelf} from "./sync.js";
+import {boundaryCat} from "./cat.js";
+import img0 from "./416840704.jpg";
+import img1 from "./431669987.jpg";
+import img2 from "./416840675.jpg";
+import img3 from "./rain.jpg";
+import img4 from "./9780156012195.jpg";
+import img5 from "./9780375704024.jpg";
+import img6 from "./9780765382030.jpg";
+import img7 from "./9781455563937.jpg";
+import img8 from "./9781984822178.jpg";
+const bundled={"416840704.jpg":img0,"431669987.jpg":img1,"416840675.jpg":img2,"rain.jpg":img3,"9780156012195.jpg":img4,"9780375704024.jpg":img5,"9780765382030.jpg":img6,"9781455563937.jpg":img7,"9781984822178.jpg":img8};
 import {work,works,display,product,importBook,original,japanese,jpCode} from "./imports.js";
 import { chinese, normal, editions, subject, enrich } from "./chinese.js";
 import { account } from "./account.js";
@@ -37,7 +49,8 @@ const statuses = ["All books", "Reading", "Want to read", "Finished", "Unread"],
     },
   ),
   read = (k) => JSON.parse(data["lp-" + k] || "[]");
-let books = read("books"),
+let archive=read("books").filter(b=>b._removed),cloud=null,currentUID="",statusLabel="Checking account…",page=""
+let books = read("books").filter(b=>!b._removed),
   friends = read("friends"),
   tab = 0,
   seq = 0,
@@ -58,10 +71,16 @@ function modal(html) {
   dlg.scrollTop = 0;
 }
 $("#close").onclick = () => dlg.close();
-function persist(next) {
+function records(){return [...books,...archive]}
+function saveLocal(active,removed){
+ data["lp-books"]=JSON.stringify([...active,...removed])
+ books=active;archive=removed
+}
+function stamp(b){return {...b,_v:Math.max(Date.now(),(b._v||0)+1)}}
+function persist(next,removed=archive) {
   try {
-    data["lp-books"] = JSON.stringify(next);
-    books = next;
+    saveLocal(next,removed)
+    cloud?.schedule()
     dlg.close();
     if (!next.some((b) => onShelf(b, tab))) tab = 0;
     home();
@@ -69,8 +88,9 @@ function persist(next) {
     alert("Storage full. Try a smaller cover or export your shelf.");
   }
 }
-const shelves = ["All books", "Owned", ...statuses.slice(1)];
+const shelves = ["All books", "Owned", ...statuses.slice(1),"★ Favorites"];
 function onShelf(b, i) {
+  if(i===shelves.length-1)return !!b.favorite;
   return !i || (i === 1 ? b.owned === true : b.status === shelves[i]);
 }
 function publicCover(url) {
@@ -114,7 +134,7 @@ function cover(b) {
     ...new Set(
       [
         /^data:image\/(jpeg|png|webp);base64,/.test(b.cover) ? b.cover : null,
-        asset,
+        bundled[asset]||bundled[code+".jpg"],
         known?.cover,
         publicCover(b.cover),
         jpCode(code) ? "https://thumbnail.image.rakuten.co.jp/@0_mall/book/cabinet/"+jpCode(code).slice(-4)+"/"+jpCode(code)+".jpg" : null,
@@ -130,7 +150,7 @@ function cover(b) {
   const src = urls.shift();
   return (
     '<img referrerpolicy="no-referrer" alt="" loading="eager" src="' +
-    E(src) +
+    E(src) + (src===bundled["rain.jpg"]?'" data-rain="yes':"") +
     '" data-next="' +
     E(JSON.stringify(urls)) +
     '">'
@@ -268,6 +288,7 @@ function grid(list, fn, detail = (b) => b.author) {
   });
 }
 function active(id) {
+  page=id
   seq++;
   for (let s of ["home", "friends"])
     $("#" + s).classList.toggle("active", s === id);
@@ -319,7 +340,7 @@ function home() {
       list,
       (b) => edit(b),
       (b) =>
-        [b.author, b.status, b.owned && "Owned", b.loan && "Lent to " + b.loan]
+        [b.author,b.favorite&&"♥",Number(b.rating)>0&&b.rating+"/5 ★", b.status, b.owned && "Owned", b.loan && "Lent to " + b.loan]
           .filter(Boolean)
           .join(" · "),
     );
@@ -388,7 +409,7 @@ function edit(b = {}) {
   b = old ? {...old,cover:old.cover||b.cover} : b;
   let img = (!old && photo) || b.cover || knownEdition(b)?.cover || "";
   const owned = old ? old.owned === true : true;
-  const initial = b.status || (tab > 1 ? shelves[tab] : "Unread");
+  const initial = b.status || (tab > 1 && tab<shelves.length-1 ? shelves[tab] : "Unread");
   modal(
     "<h2>" +
       (old ? "Edit book" : "Add book") +
@@ -463,6 +484,7 @@ function edit(b = {}) {
    el.append(entry);names.append(el)
   }
   editor.elements.isbn.closest("label").after(names)
+  editor.querySelector(".bookDates").insertAdjacentHTML("afterend",'<div class="extra"><label class="own"><input type=checkbox name=favorite '+(b.favorite||(!old&&tab===shelves.length-1)?"checked":"")+'>Favorite</label><label>Rating<select name=rating><option value="">Unrated</option>'+[1,2,3,4,5].map(i=>'<option value="'+i+'" '+(Number(b.rating)===i?"selected":"")+'>'+"★".repeat(i)+'</option>').join("")+'</select></label></div>')
   const dates = editor.elements;
   dates.started.onchange = () => {
     dates.date.min = dates.started.value;
@@ -488,16 +510,23 @@ function edit(b = {}) {
   };
   if (old)
     $("#del").onclick = () => {
-      if (confirm("Remove this book?")) persist(books.filter((x) => x !== old));
+      if (confirm("Move this book to Recently Removed?")) {
+        const now=books.find(x=>x.id===old.id)
+        if(now)persist(books.filter(x=>x.id!==old.id),[stamp({...now,_removed:true}),...archive])
+      }
     };
   $("#editor").onsubmit = (e) => {
     e.preventDefault();
     let item = Object.fromEntries(new FormData(e.target));
     item.owned = e.target.elements.owned.checked;
+    item.favorite=e.target.elements.favorite.checked
+    if(old&&books.find(x=>x.id===old.id)?._v!==old._v || old&&!books.some(x=>x.id===old.id)){
+      alert("This book changed on another device. Reopen it to see the latest version.");return
+    }
     if (!item.title.trim()) return;
     persist([
-      { ...item, cover: img, id: old?.id || crypto.randomUUID() },
-      ...books.filter((x) => x !== old),
+      stamp({ ...old,...item, cover: img, id: old?.id || crypto.randomUUID() }),
+      ...books.filter((x) => x.id !== old?.id),
     ]);
   };
 }
@@ -852,10 +881,14 @@ $("#friends").onclick = () => {
 };
 $("#settings").onclick = () => {
   modal(
-    '<h2>Settings</h2><p>Your books live in this browser. Export before switching devices or clearing site data.</p><button id=export class=green>Export backup</button><label>Restore backup<input id=restore type=file accept=".json"></label><label><input style="width:auto" type=checkbox id=local ' +
+    '<h2>Settings</h2><p>Sign in with Google to sync your library, including notes, dates and photos. Guest books stay on this device. Keep an export for extra protection.</p><button id=export class=green>Export backup</button><label>Restore backup<input id=restore type=file accept=".json"></label><label><input style="width:auto" type=checkbox id=local ' +
       (data.lpLocal === "yes" ? "checked" : "") +
       '> Use local Douban and Ollama helper</label><p>Requires the <a href="https://github.com/gutentag-cloud/leafpair#local-helper" target=_blank>desktop helper</a> on this device. Sends ISBNs and cover photos to localhost.</p>',
   );
+  $("article h2").insertAdjacentHTML("afterend",'<button id="recover">Recover books</button><label class="own"><input type="checkbox" id="motion">Jumping cat</label>')
+  $("#motion").checked=cat.enabled()
+  $("#motion").onchange=e=>cat.set(e.target.checked)
+  $("#recover").onclick=recovery
   $("#local").onchange = (e) =>
     (data.lpLocal = e.target.checked ? "yes" : "no");
   $("#export").onclick = () => {
@@ -877,7 +910,7 @@ $("#settings").onclick = () => {
         )
       )
         throw Error();
-      if (confirm("Replace your books with this backup?")) persist(list);
+      if(e.target.isConnected&&dlg.open&&confirm("Add missing books from this backup? Existing books will be kept."))mergeBooks(list);
     } catch {
       alert("Invalid backup");
     }
@@ -921,13 +954,64 @@ function openLink() {
 window.onhashchange = openLink;
 openLink();
 
-account(modal, (uid) => {
-  const next = uid ? "reading-" + uid + "-" : "";
-  if (prefix === next) return;
-  prefix = next;
-  books = read("books");
-  friends = read("friends");
-  tab = 0;
-  dlg.close();
-  home();
-});
+
+const cat=boundaryCat()
+const indicator=$("#syncState")
+function paintStatus(label){
+ statusLabel=label
+ indicator.textContent=label
+ $("#guestCopy").hidden=!(currentUID&&guestBooks().length)
+}
+function guestBooks(){return JSON.parse(localStorage.getItem("lp-books")||"[]").filter(b=>!b._removed)}
+function mergeBooks(list){
+ const added=[]
+ for(const b of list){
+  if([...books,...added].some(x=>x.id===b.id||(x.isbn&&isbn(x.isbn)&&isbn(x.isbn)===isbn(b.isbn||""))||(!b.isbn&&x.title===b.title&&x.author===b.author)))continue
+  added.push(stamp({...b,id:crypto.randomUUID(),_removed:false,_v:0}))
+ }
+ if(!added.length){alert("All these books are already on your shelf.");return}
+ tab=0
+ persist([...added,...books])
+}
+function recovery(){
+ const guest=guestBooks()
+ modal('<h2>Recover books</h2><p id="recoveryInfo"></p><button class=green id=copyGuest>Copy guest books</button><button id=backupOptions>Backups & settings</button><h3>Recently Removed</h3><div id=bin></div>')
+ $("#recoveryInfo").textContent=currentUID?guest.length+" guest books on this device. Copying keeps the originals. Check Safari and your Home Screen app separately.":"Guest library · "+books.length+" books. Sign in with the same Google account you used before. Check Safari and the Home Screen app separately."
+ $("#copyGuest").hidden=!currentUID||!guest.length
+ $("#copyGuest").onclick=()=>{if(confirm("Copy guest books, including notes and photos, to your signed-in library?"))mergeBooks(guest)}
+ $("#backupOptions").onclick=()=>$("#settings").click()
+ if(!archive.length)$("#bin").textContent="No removed books here."
+ for(const b of archive){
+  const button=document.createElement("button")
+  button.textContent="Restore · "+b.title
+  button.onclick=()=>{
+    const entry=archive.find(x=>x.id===b.id)
+    if(entry){tab=0;persist([stamp({...entry,_removed:false}),...books],archive.filter(x=>x.id!==b.id))}
+  }
+  $("#bin").append(button)
+ }
+}
+function connect(){
+ cloud?.stop();cloud=null
+ if(!currentUID){paintStatus("Guest · saved on this device");return}
+ paintStatus("Connecting…")
+ cloud=syncShelf(currentUID,records,list=>{
+  saveLocal(list.filter(b=>!b._removed),list.filter(b=>b._removed))
+  if(page==="home")home()
+ },paintStatus)
+}
+indicator.onclick=()=>{if(statusLabel.includes("failed"))connect();else $("#account").click()}
+$("#guestCopy").onclick=recovery
+$("#findBooks").onclick=recovery
+account(modal,(uid)=>{
+ const next=uid?"reading-"+uid+"-":""
+ currentUID=uid
+ if(prefix!==next){
+  cloud?.stop();prefix=next
+  const list=read("books")
+  books=list.filter(b=>!b._removed);archive=list.filter(b=>b._removed)
+  friends=read("friends");tab=0;dlg.close()
+  if(page!=="friends"||!$("#keep"))home()
+ }
+ connect()
+})

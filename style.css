@@ -411,3 +411,20 @@ body {
 @media(max-width:520px){section .row{gap:1px;flex-wrap:wrap}section .row button{padding:10px 7px;font-size:13px;gap:5px}.shelfTools .nameMode{width:100%;justify-content:space-between}}
 .addHint{display:inline-block;margin-top:7px;color:#28543c;background:#e6eddf;padding:5px 10px;border-radius:8px;font-size:13px}
 .compact .addHint{grid-column:2;justify-self:start;margin:2px 0}
+[hidden]{display:none!important}
+.syncBar,.extra{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.syncBar{margin:-12px 0 14px;padding:4px;background:#f0f3ea;border-radius:12px}
+.syncBar button{font-size:13px;padding:8px 9px}
+#syncState{margin-right:auto;color:#315d44}
+#guestCopy{background:#234f3d;color:#fff}
+.extra>*{flex:1}
+#bin button{display:block;text-align:left}
+.cover img[data-rain],#thumb img[data-rain]{object-fit:cover;transform:scale(1.43) translateY(1%)}
+.edgeCat{position:absolute;bottom:calc(100% - 2px);left:6%;width:48px;height:32px;pointer-events:none;animation:patrol 24s linear infinite}
+.edgeCat svg{display:block;width:48px;height:32px;transform-origin:50% 100%;animation:leap 2s infinite}
+.edgeCat .tail{transform-origin:21px 30px;animation:wag 1.3s ease-in-out infinite alternate}
+@keyframes patrol{0%,8%{left:6%;transform:scaleX(1)}42%,49.99%{left:calc(94% - 48px);transform:scaleX(1)}50%,58%{left:calc(94% - 48px);transform:scaleX(-1)}92%,100%{left:6%;transform:scaleX(-1)}}
+@keyframes leap{0%,8%,72%,100%{transform:none}14%{transform:scale(1.08,.82);animation-timing-function:ease-out}38%{transform:translateY(-21px) rotate(-7deg);animation-timing-function:ease-in}61%{transform:rotate(5deg)}65%{transform:scale(1.1,.8)}}
+@keyframes wag{to{transform:rotate(24deg)}}
+section:has(.edgeCat:not([hidden])){margin-top:54px}
+@media(prefers-reduced-motion:reduce){.edgeCat{display:none}}

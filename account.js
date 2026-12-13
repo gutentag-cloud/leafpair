@@ -31,7 +31,7 @@ export function account(modal, change) {
   btn.onclick = () => {
     const user = auth.currentUser;
     modal(
-      "<h2>Reading App</h2><p id=identity></p><p>Each account has its own shelf on this device. Guest books stay in the guest library. Export a backup to move books between devices.</p><button class=green id=login></button><p id=authmsg role=status></p>",
+      "<h2>Reading App</h2><p id=identity></p><p>Google sign-in syncs your books, notes, loans and cover photos to your account through Firebase. Guest books stay separate until you copy them. Wait for Synced ✓ before switching devices.</p><button class=green id=login></button><p id=authmsg role=status></p>",
     );
     document.querySelector("#identity").textContent =
       user?.email || "Guest library";
