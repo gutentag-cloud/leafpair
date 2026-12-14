@@ -505,3 +505,26 @@ progress{display:block;accent-color:#9059bf;width:100%;height:13px}
 #openInvite button{white-space:nowrap}
 .downloadSheet{display:block;color:#594183;text-decoration:underline;padding:12px 0}
 #keep{flex-shrink:0}
+.collections,.kind{display:flex;gap:6px;align-items:center;margin:14px 0}
+.collections select,.kind button{flex:1;min-width:0;font-size:13px;border:0;border-radius:12px;padding:12px 6px;background:#d9efe8;color:#264b43}
+.collections select+select{background:#ffead1;color:#764626}
+.collections button,.quick,.organize button,.kind button[aria-pressed=true]{background:#e8dcfa;color:#543879;border-radius:12px}
+.collections button,.quick{font-size:13px;padding:11px 9px}
+.savedCard{display:flex;flex-direction:column;min-width:0;gap:9px}
+.savedCard .card{width:100%}
+.quick{width:100%;margin-top:auto}
+.quick:hover,.collections button:hover,.organize button[aria-pressed=true]{background:#61468a;color:white}
+.compact .savedCard{display:grid;grid-template-columns:minmax(0,1fr) 92px;align-items:center;border-bottom:1px solid #e1dbe8}
+.compact .savedCard .card{border:0}
+.compact .quick{margin:auto;font-size:12px;padding:7px}
+.bookLabels{display:block;color:#734990;font-size:12px;grid-column:2;overflow-wrap:anywhere;margin-top:3px}
+.organize{padding:10px 12px;background:#f6eddc;border-radius:14px}
+.organize label{margin:5px 0}
+.organize>div{max-height:105px;overflow:auto}
+.organize button{font-size:12px;padding:7px 10px;margin:2px;overflow-wrap:anywhere}
+.chooseBooks{max-height:32vh;overflow:auto;border-radius:12px;background:#f5eefc}
+.chooseBooks label:not([hidden]){display:flex;gap:10px;align-items:center;padding:11px;margin:0;overflow-wrap:anywhere;border-bottom:1px solid white}
+.chooseBooks input{width:19px;height:19px;flex:none;accent-color:#594183}
+.quickTitle{overflow-wrap:anywhere}
+#dropLabel{color:#943045}
+.case button b[title]{padding:4px 10px;margin:-4px 0;font-size:18px}

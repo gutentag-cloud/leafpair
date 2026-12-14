@@ -1,3 +1,4 @@
+import { labels } from "./organize.js";
 import { activity } from "./journal.js";
 
 export async function makeWorkbook(books, coverSource) {
@@ -58,10 +59,12 @@ export async function makeWorkbook(books, coverSource) {
       "Source",
       "Last edited (UTC)",
       "Record ID",
+      "Custom shelves",
+      "Tags",
     ],
     [
       34, 24, 19, 19, 11, 14, 14, 15, 15, 15, 11, 12, 14, 20, 16, 24, 48, 30,
-      22, 32, 22, 14, 48, 25, 26, 40,
+      22, 32, 22, 14, 48, 25, 26, 40, 32, 32,
     ],
     "FF594183",
   );
@@ -123,6 +126,8 @@ export async function makeWorkbook(books, coverSource) {
       text(b.source),
       b._v ? new Date(b._v) : null,
       text(b.id),
+      labels(b.customShelves).join(", "),
+      labels(b.tags).join(", "),
     ]);
     row.alignment = { vertical: "middle", wrapText: true };
     row.height = 46;
@@ -134,7 +139,8 @@ export async function makeWorkbook(books, coverSource) {
       const id = wb.addImage({ base64: cover, extension: image[1] });
       list.addImage(id, {
         tl: { col: 21.1, row: row.number - 1 },
-        br: { col: 21.55, row: row.number }, editAs: "oneCell",
+        br: { col: 21.55, row: row.number },
+        editAs: "oneCell",
       });
     }
   }

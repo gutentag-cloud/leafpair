@@ -1,3 +1,5 @@
+import {groups,labels,names,has,matches,editorLabels,key as labelKey} from "./organize.js"
+let filters={}
 import {sanmin,catalogues,coverRank} from "./catalogues.js"
 import {ranker,matchesISBN} from "./search.js";
 import {liveShelf} from "./social.js"
@@ -90,7 +92,7 @@ function persist(next,removed=archive) {
     saveLocal(next,removed)
     cloud?.schedule()
     dlg.close();
-    if (!next.some((b) => onShelf(b, tab))) tab = 0;
+    if (!next.some((b) => onShelf(b, tab)&&matches(b,filters))) tab = 0;
     home();
   } catch {
     alert("Storage full. Try a smaller cover or export your shelf.");
@@ -304,7 +306,19 @@ function grid(list, fn, detail = (b) => b.author) {
      meter.className="meter";meter.textContent=progress(b);btn.append(meter)
     }
     btn.onclick = () => fn(b);
-    g.append(btn);
+    if(b.id&&books.includes(b)){
+      const wrap=document.createElement("div"),quick=document.createElement("button")
+      wrap.className="savedCard"
+      const tags=[...labels(b.customShelves),...labels(b.tags).map(x=>"#"+x)]
+      if(tags.length){
+       const meta=document.createElement("span")
+       meta.className="bookLabels";meta.textContent=tags.join(" · ");btn.append(meta)
+      }
+      quick.className="quick";quick.textContent="Update progress"
+      quick.setAttribute("aria-label","Update progress · "+shown.title)
+      quick.onclick=()=>quickProgress(b)
+      wrap.append(btn,quick);g.append(wrap)
+    }else g.append(btn);
   });
 }
 function active(id) {
@@ -318,7 +332,9 @@ function home() {
   active("home");
   input.value = "";
   photo = "";
-  let list = books.filter((b) => onShelf(b, tab));
+  for(const field of Object.keys(groups))if(filters[field]&&!books.some(b=>has(b,field,filters[field])))delete filters[field]
+  const filtered=books.filter(b=>matches(b,filters))
+  let list=filtered.filter(b=>onShelf(b,tab));
   out.innerHTML =
     '<div class="tabs row">' +
     shelves
@@ -329,7 +345,7 @@ function home() {
           '">' +
           s +
           " <span>" +
-          books.filter((b) => onShelf(b, i)).length +
+          filtered.filter((b) => onShelf(b, i)).length +
           "</span></button>",
       )
       .join("") +
@@ -341,6 +357,19 @@ function home() {
         home();
       }),
   );
+  const bar=document.createElement("div")
+  bar.className="collections"
+  for(const [field,title] of Object.entries(groups)){
+    const select=document.createElement("select")
+    select.setAttribute("aria-label","Filter "+title)
+    select.add(new Option(field==="tags"?"All tags":"All shelves",""))
+    for(const name of names(books,field))select.add(new Option(name,name,false,labelKey(name)===labelKey(filters[field]||"")))
+    select.onchange=()=>{filters[field]=select.value;tab=0;home()}
+    bar.append(select)
+  }
+  const manage=document.createElement("button")
+  manage.textContent="Organize";manage.onclick=()=>organize()
+  bar.append(manage);out.append(bar)
   shelfTools(list, home);
   if (!books.length && !tab) {
     out.insertAdjacentHTML(
@@ -349,7 +378,7 @@ function home() {
     );
     grid(picks, (b) => edit(b));
   } else {
-    out.insertAdjacentHTML("beforeend", "<h2>" + shelves[tab] + "</h2>");
+    out.insertAdjacentHTML("beforeend", "<h2>" + E([filters.customShelves,filters.tags&&"#"+filters.tags,tab||!Object.values(filters).some(Boolean)?shelves[tab]:""].filter(Boolean).join(" · ")) + "</h2>");
     if (!list.length)
       out.insertAdjacentHTML(
         "beforeend",
@@ -368,6 +397,7 @@ function home() {
   }
 }
 $("#home").onclick = () => {
+  filters={}
   tab = 0;
   home();
 };
@@ -485,6 +515,7 @@ function edit(b = {}) {
       "</form>",
   );
   const editor = $("#editor");
+  editorLabels(editor,b,books)
   tracker(editor,b,E)
   if(old){
    const log=document.createElement("details")
@@ -548,6 +579,7 @@ function edit(b = {}) {
   $("#editor").onsubmit = (e) => {
     e.preventDefault();
     let item = Object.fromEntries(new FormData(e.target));
+    for(const field of Object.keys(groups))item[field]=labels(item[field])
     item.owned = e.target.elements.owned.checked;
     item.favorite=e.target.elements.favorite.checked
     if(old&&books.find(x=>x.id===old.id)?._v!==old._v || old&&!books.some(x=>x.id===old.id)){
@@ -1061,7 +1093,7 @@ account(modal,(uid)=>{
   cloud?.stop();prefix=next
   const list=read("books")
   books=list.filter(b=>!b._removed);archive=list.filter(b=>b._removed)
-  friends=read("friends");tab=0;dlg.close()
+  friends=read("friends");tab=0;filters={};dlg.close()
   if(page!=="friends"||!$("#keep"))home()
  }
  const refresh=()=>{if($("#links"))$("#friends").click()}
@@ -1244,9 +1276,91 @@ function bookcase(list,fn){
   spine.style.height=(150+(i*29+shown.title.length*7)%41)+"px";spine.style.setProperty("--h",spine.style.height)
   spine.innerHTML='<span>'+E(shown.title)+'</span><b>'+(b.favorite?"♥":"✦")+'</b>'
   spine.onclick=()=>fn(b)
+  if(page==="home"&&b.id){
+   const shortcut=spine.querySelector("b")
+   shortcut.textContent="＋";shortcut.title="Update progress"
+   shortcut.onclick=e=>{e.stopPropagation();quickProgress(b)}
+  }
   box.append(spine)
  })
  out.append(box)
  box.firstChild.hidden=localStorage.getItem("reading-cat")==="off"
  box.firstChild.insertAdjacentHTML("beforeend",'<svg class="climber" viewBox="0 0 64 96" fill="#ffb057" stroke="#483149" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M37 69Q60 92 55 65" fill="none" stroke-width="8"/><path d="M37 69Q60 92 55 65" fill="none" stroke="#ffb057" stroke-width="4"/><path d="M18 37Q8 74 25 75L23 83Q31 88 34 74Q54 73 43 36Z"/><path d="M21 45Q6 42 13 14Q20 9 21 18L22 30M44 47Q55 47 53 24Q49 18 45 26L44 34"/><path d="M15 25L14 8 26 17H36L47 7 48 27Q53 43 31 43Q10 43 15 25Z"/><path d="M23 27v3m15-3v3m-9 4h3m-15 18 9 3-10 2m25 3-8 3 8 2" fill="none"/></svg>')
+}
+
+function organize(field="customShelves",previous=""){
+ const initial=books.slice()
+ modal('<h2>Organize books</h2><form id=organizer><div class="kind"><button type=button value=customShelves>Bookshelves</button><button type=button value=tags>Tags</button></div><label>Choose or create<select name=existing></select></label><label>'+(field==="tags"?"Tag":"Shelf")+' name<input name=labelName required value="'+E(previous)+'" placeholder="'+(field==="tags"?"Japanese fiction":"Book club")+'"></label><label>Choose books<input type=search placeholder="Filter by title or author" name=query></label><div class=chooseBooks></div><p id=chosen></p><button class=green>Save changes</button>'+(previous?'<button type=button id=dropLabel>Remove '+(field==="tags"?"tag":"shelf")+'</button>':"")+'</form>')
+ const form=$("#organizer"),f=form.elements
+ for(const button of form.querySelectorAll(".kind button")){
+  button.setAttribute("aria-pressed",button.value===field)
+  button.onclick=()=>organize(button.value)
+ }
+ f.existing.add(new Option(field==="tags"?"＋ New tag":"＋ New shelf",""))
+ for(const name of names(initial,field))f.existing.add(new Option(name,name,false,previous===name))
+ f.existing.onchange=()=>organize(field,f.existing.value)
+ const chosen=new Set(previous?initial.filter(b=>has(b,field,previous)).map(b=>b.id):[])
+ function count(){$("#chosen").textContent=initial.length?chosen.size+" selected · Removing a label keeps your books.":"Add a book to your library first."}
+ for(const b of initial){
+  const row=document.createElement("label"),check=document.createElement("input")
+  check.type="checkbox";check.checked=chosen.has(b.id)
+  check.onchange=()=>{if(check.checked)chosen.add(b.id);else chosen.delete(b.id);count()}
+  row.append(check,[b.title,b.author].filter(Boolean).join(" · "))
+  row.dataset.search=normal([b.title,b.author,b.isbn,b.jaTitle,b.enTitle].join(" "))
+  $(".chooseBooks").append(row)
+ }
+ count()
+ f.query.oninput=()=>{for(const row of $(".chooseBooks").children)row.hidden=!row.dataset.search.includes(normal(f.query.value))}
+ function save(remove){
+  if(initial.length!==books.length||initial.some((b,i)=>books[i]?.id!==b.id||books[i]._v!==b._v))return alert("Your library changed. Reopen Organize to see the latest books.")
+  const name=f.labelName.value.trim()
+  if(!remove){
+   if(!name||/[,，、]/.test(name))return alert("Enter one name without commas.")
+   if(!chosen.size)return alert("Select at least one book.")
+   if(names(books,field).some(x=>x!==previous&&labelKey(x)===labelKey(name)))return alert("Choose the existing name above to edit its books.")
+  }
+  const next=books.map(b=>{
+   const had=previous&&has(b,field,previous)
+   const want=!remove&&chosen.has(b.id)
+   if(!had&&!want)return b
+   const values=labels(b[field]).filter(x=>labelKey(x)!==labelKey(previous))
+   if(want)values.push(name)
+   if(had&&want&&name===previous)return b
+   return stamp({...b,[field]:values})
+  })
+  if(remove)delete filters[field]
+  else{filters={[field]:name};tab=0}
+  persist(next)
+ }
+ form.onsubmit=e=>{e.preventDefault();save(false)}
+ if(previous)$("#dropLabel").onclick=()=>{if(confirm("Remove “"+previous+"” from all books? Your books will stay in your library."))save(true)}
+}
+function quickProgress(b){
+ const status=b.status==="Finished"?"Finished":"Reading"
+ modal('<h2>Update progress</h2><b class=quickTitle>'+E(b.title)+'</b><form id=quickForm><div class=tracking><label>Current page<input type=number min=0 max=999999 inputmode=numeric name=current value="'+E(b.current)+'"></label><label>Total pages<input type=number min=1 max=999999 inputmode=numeric name=total value="'+E(b.total)+'"></label><output aria-live=polite></output></div><label>Reading status<select name=status>'+statuses.slice(1).map(s=>'<option '+(s===status?"selected":"")+'>'+s+'</option>').join("")+'</select></label><label>Finished on (optional)<input type=date name=date min="'+E(b.started)+'" value="'+E(b.date)+'"></label><button class=green>Save progress</button> <button type=button id=fullEdit>Edit book</button></form>')
+ const form=$("#quickForm"),f=form.elements
+ function paint(){
+  const done=f.status.value==="Finished"
+  f.date.closest("label").hidden=!done
+  f.date.disabled=!done
+  f.current.readOnly=done&&!!f.total.value
+  if(f.current.readOnly)f.current.value=f.total.value
+  const item={...b,...Object.fromEntries(new FormData(form))}
+  f.current.setCustomValidity(+item.total&&+item.current>+item.total?"Current page exceeds total pages.":"")
+  const output=form.querySelector("output")
+  output.textContent=progress(item)||"Add a page count to track your progress."
+  if(+item.total){
+   const bar=document.createElement("progress");bar.max=+item.total;bar.value=+item.current||0;output.append(bar)
+  }
+ }
+ form.oninput=paint;paint()
+ $("#fullEdit").onclick=()=>edit(b)
+ form.onsubmit=e=>{
+  e.preventDefault()
+  const current=books.find(book=>book.id===b.id)
+  if(!current||current._v!==b._v)return alert("This book changed. Reopen it to see the latest version.")
+  const updated={...b,...Object.fromEntries(new FormData(form))}
+  updated.updates=recordUpdate(b,updated)
+  persist([stamp(updated),...books.filter(x=>x.id!==b.id)])
+ }
 }
