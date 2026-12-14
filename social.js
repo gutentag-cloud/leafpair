@@ -1,7 +1,7 @@
 import { getDatabase, onValue, ref, set, update } from "firebase/database";
 
 const invite = /^#live=([\w-]{1,128})\/([a-f0-9-]{36})$/;
-export function liveShelf(uid, read, refresh) {
+export function liveShelf(uid, read, refresh, receiveHouse) {
   const db = getDatabase(),
     path = "connections/" + uid,
     settings = ref(db, path);
@@ -53,6 +53,7 @@ export function liveShelf(uid, read, refresh) {
     settings,
     (s) => {
       prefs = s.val() || {};
+      receiveHouse?.(prefs.house);
       if (!prefs.token) {
         published = false;
         last = "";
@@ -199,6 +200,7 @@ export function liveShelf(uid, read, refresh) {
   }
   return {
     render,
+    saveHouse: value => set(ref(db,path+"/house"),value),
     leave,
     sync(ok) {
       ready = ok;

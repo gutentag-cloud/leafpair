@@ -536,3 +536,36 @@ progress{display:block;accent-color:#9059bf;width:100%;height:13px}
  .collections select{width:100%}
  .kind button{font-size:12px;padding:12px 3px}
 }
+.studio{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.studio #house{background:#ffdfb6;color:#783c36}
+.studio #stats{background:#bfeadf;color:#254d46}
+.houseBar,.roomHeading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}
+.houseBar button,.roomHeading button,.placeBook{background:#eee3fc;color:#533d71;border-radius:20px;flex-shrink:0}
+.houseBar button:first-child{background:none;padding-left:0}
+.floor{max-width:740px;margin:0 auto 60px}
+.floor h2,.floor h3{margin:0;overflow-wrap:anywhere}
+.floor>h2,.floor>p{text-align:center}
+.floor>p{margin-bottom:4px}
+.cottage{max-width:610px;margin:auto;padding-bottom:7px;border-radius:10px}
+.attic{display:block;width:100%;height:auto;margin-bottom:-2px}
+.rooms{margin:0 2.3%;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#84483b;border:6px solid #84483b;gap:6px;border-radius:0 0 9px 9px;box-shadow:0 8px #63362b,0 16px 21px #65231929}
+.roomTile{display:flex;flex-direction:column;justify-content:flex-start;background:#fff2da;border-radius:2px;gap:1px;padding:0 0 9px;transition:filter .15s}
+.roomTile:hover,.roomTile:focus-visible{background:#ffe9bf;filter:brightness(1.05)}
+.roomTile svg{display:block;width:100%;height:auto;margin-bottom:7px}
+.roomTile b{font:700 19px Georgia;color:#563536;overflow-wrap:anywhere;max-width:95%}
+.roomTile span{font-size:12px;color:#764e42}
+.roomTile:last-child:nth-child(odd){grid-column:span 2}
+.roomTile:last-child:nth-child(odd) svg{width:50%}
+.unplaced{margin-top:24px;padding:14px;background:#e1f1ea;border-radius:15px}
+.unplaced summary{font-weight:600;cursor:pointer}
+.unplaced button{display:block;text-align:left;overflow-wrap:anywhere}
+.houseShelf{padding:10px 12px 14px;background:#fff0d6;border-radius:18px;margin:16px 0}
+.houseShelf .roomHeading{margin:2px 0 12px}
+.houseShelf button{font-size:13px}
+.ledge{display:flex;overflow-x:auto;gap:14px;align-items:end;min-height:144px;background:linear-gradient(#66322666,transparent 55%),repeating-linear-gradient(2deg,#c98958 0,#e8ae77 7px,#e6a970 9px);border:7px solid #a36544;border-bottom:12px solid #904c33;border-radius:8px;box-shadow:0 4px #623926;margin-bottom:14px;padding:12px 12px 0}
+.ledge button{flex:none;padding:0;margin:0;display:block;width:82px}
+.ledge .cover{--c:#995576;margin:0;font-size:13px;overflow-wrap:anywhere}
+.ledge>span{margin:auto;color:#fff4d8;background:#744435;padding:5px 12px;border-radius:12px;font-size:13px}
+.placeBook{background:#c9ebdc;color:#265241}
+#dropSpace{color:#953f41}
+@media(max-width:500px){.studio button{font-size:12px;padding:13px 2px}.roomTile b{font-size:16px}.roomTile span{font-size:11px}.rooms{border-width:4px;gap:4px}}

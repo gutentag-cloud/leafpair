@@ -1,3 +1,5 @@
+import {starter,address,roomsFor,locationOf,buildLayout,roof,scene} from "./house.js"
+let currentRoom=""
 import {groups,labels,names,has,matches,editorLabels,key as labelKey} from "./organize.js"
 let filters={}
 import {sanmin,catalogues,coverRank} from "./catalogues.js"
@@ -93,7 +95,8 @@ function persist(next,removed=archive) {
     cloud?.schedule()
     dlg.close();
     if (!next.some((b) => onShelf(b, tab)&&matches(b,filters))) tab = 0;
-    home();
+    if(page==="house")showHouse(currentRoom);else home();
+    return true
   } catch {
     alert("Storage full. Try a smaller cover or export your shelf.");
   }
@@ -525,6 +528,21 @@ function edit(b = {}) {
   );
   const editor = $("#editor");
   editorLabels(editor,b,books)
+  const locations=document.createElement("select")
+  locations.setAttribute("aria-label","Choose a shelf in My house")
+  locations.add(new Option("⌂ Choose from My house…",""))
+  for(const room of houseRooms()){
+   for(const shelf of room.shelves){
+    locations.add(new Option(room.name+" › "+shelf.name,locationOf(room.name,shelf.name)))
+   }
+  }
+  locations.onchange=()=>{
+   if(!locations.value)return
+   editor.elements.location.value=locations.value
+   editor.elements.location.dispatchEvent(new Event("input",{bubbles:true}))
+   locations.selectedIndex=0
+  }
+  editor.elements.location.closest("label").after(locations)
   tracker(editor,b,E)
   if(old){
    const log=document.createElement("details")
@@ -1089,6 +1107,7 @@ function connect(){
  cloud=syncShelf(currentUID,records,list=>{
   saveLocal(list.filter(b=>!b._removed),list.filter(b=>b._removed))
   if(page==="home")home()
+  if(page==="house")showHouse(currentRoom)
  },paintStatus)
 }
 indicator.onclick=()=>{if(statusLabel.includes("failed"))connect();else $("#account").click()}
@@ -1106,7 +1125,7 @@ account(modal,(uid)=>{
   if(page!=="friends"||!$("#keep"))home()
  }
  const refresh=()=>{if($("#links"))$("#friends").click()}
- if(uid)live=liveShelf(uid,()=>books,refresh)
+ if(uid)live=liveShelf(uid,()=>books,refresh,receiveHouse)
  if(location.hash.startsWith("#live="))$("#friends").click()
  else refresh()
  connect()
@@ -1377,4 +1396,136 @@ function quickProgress(b){
   updated.updates=recordUpdate(b,updated)
   persist([stamp(updated),...books.filter(x=>x.id!==b.id)])
  }
+}
+
+function houseRooms(){
+ const layout=data.floorPlan?JSON.parse(data.floorPlan):starter
+ return roomsFor(layout,books)
+}
+function receiveHouse(value){
+ if(typeof value!=="string"||value===data.floorPlan)return
+ try{
+  const layout=JSON.parse(value)
+  if(!Array.isArray(layout)||!layout.every(r=>Array.isArray(r)&&typeof r[0]==="string"&&Array.isArray(r[1])&&r[1].every(s=>typeof s==="string")))return
+  data.floorPlan=value
+  if(page==="house")showHouse(currentRoom)
+ }catch{}
+}
+function saveHouse(rooms,next,room){
+ const plan=JSON.stringify(buildLayout(rooms))
+ const before=data.floorPlan
+ try{data.floorPlan=plan}catch{return alert("Storage full. Your house could not be saved.")}
+ currentRoom=room
+ if(!persist(next)){data.floorPlan=before||"";return}
+ if(live)live.saveHouse(plan).catch(()=>alert("Room layout saved on this device. Could not sync the layout."))
+}
+$("#house").onclick=()=>{showHouse("");out.scrollIntoView()}
+function showHouse(name){
+ active("house")
+ input.value="";photo=""
+ const rooms=houseRooms()
+ const room=rooms.find(r=>labelKey(r.name)===labelKey(name))
+ currentRoom=room?.name||""
+ out.innerHTML='<div class="houseBar"><button id=upstairs></button><button id=addSpace></button></div><div class="floor"></div>'
+ const floor=$(".floor")
+ $("#upstairs").textContent=room?"‹ My house":"‹ My library"
+ $("#upstairs").onclick=()=>{if(room)showHouse("");else $("#home").click()}
+ $("#addSpace").textContent=room?"＋ New shelf":"＋ New room"
+ $("#addSpace").onclick=()=>spaceEditor(room)
+ if(!room){
+  floor.innerHTML='<h2>My house</h2><p>Choose a room to see its shelves.</p><div class="cottage">'+roof+'<div class="rooms"></div></div>'
+  rooms.forEach((r,i)=>{
+   const tile=document.createElement("button")
+   tile.className="roomTile"
+   tile.innerHTML=scene(i,r.count)+'<b>'+E(r.name)+'</b><span>'+r.shelves.length+(r.shelves.length===1?" shelf":" shelves")+' · '+r.count+(r.count===1?" book":" books")+'</span>'
+   tile.onclick=()=>{showHouse(r.name);out.scrollIntoView()}
+   $(".rooms").append(tile)
+  })
+  const loose=books.filter(b=>!address(b.location)[0])
+  if(loose.length){
+   const details=document.createElement("details")
+   details.innerHTML="<summary>Unplaced books · "+loose.length+"</summary><p>Tap a book to choose its home location.</p>"
+   details.className="unplaced"
+   for(const b of loose){
+    const button=document.createElement("button")
+    button.textContent=b.title;button.onclick=()=>edit(b);details.append(button)
+   }
+   floor.append(details)
+  }
+  return
+ }
+ floor.innerHTML='<div class="roomHeading"><div><h2>'+E(room.name)+'</h2><span>'+room.count+' books</span></div><button id=renameRoom>Edit room</button></div>'
+ $("#renameRoom").onclick=()=>spaceEditor(room,null,true)
+ if(!room.shelves.length)floor.insertAdjacentHTML("beforeend","<p>Add a shelf to start placing books here.</p>")
+ for(const shelf of room.shelves){
+  const area=document.createElement("div")
+  area.className="houseShelf"
+  area.innerHTML='<div class="roomHeading"><h3>'+E(shelf.name)+' · '+shelf.books.length+'</h3><button>Edit shelf</button></div><div class="ledge"></div><button class="placeBook">＋ Place books</button>'
+  area.querySelector("button").onclick=()=>spaceEditor(room,shelf)
+  area.querySelector(".placeBook").onclick=()=>spaceEditor(room,shelf,false,true)
+  const ledge=area.querySelector(".ledge")
+  if(!shelf.books.length)ledge.innerHTML='<span>Empty shelf</span>'
+  for(const b of shelf.books){
+   const card=document.createElement("button"),title=display(b,data.lpNames||"ja").title
+   card.title=title;card.setAttribute("aria-label",title)
+   card.innerHTML='<div class="cover">'+E(title)+cover(b)+'</div>'
+   card.onclick=()=>edit(b);ledge.append(card)
+  }
+  floor.append(area)
+ }
+}
+function spaceEditor(room,shelf=null,renameRoom=false,placing=false){
+ const initial=books.slice(),rooms=houseRooms(),plan=data.floorPlan
+ const isRoom=!room||renameRoom
+ const original=isRoom?room?.name:shelf?.name
+ const kind=isRoom?"room":"shelf"
+ const heading=placing?"Place books":(original?"Edit ":"New ")+kind
+ modal('<h2>'+heading+'</h2><form id=space><label>'+(isRoom?"Room name":E(room.name)+" · Shelf name")+'<input name=spaceName maxlength=80 required placeholder="'+(isRoom?"Bedroom":"Top shelf")+'" value="'+E(original||"")+'"></label><div id=placement></div><button class=green>Save changes</button> '+(original&&!placing?'<button type=button id=dropSpace>Remove '+kind+'</button>':"")+'</form>')
+ const form=$("#space"),chosen=new Set((shelf?.books||[]).map(b=>b.id))
+ if(isRoom&&!room)$("#placement").innerHTML='<label>First shelf<input name=first required maxlength=80 value="Main shelf"></label>'
+ if(!isRoom){
+  $("#placement").innerHTML='<label>Move books here<input type=search placeholder="Filter by title, author or ISBN"></label><div class=chooseBooks></div><p id=placeCount></p>'
+  const count=()=>$("#placeCount").textContent=chosen.size+" selected. Unchecked books on this shelf become unplaced."
+  for(const b of initial){
+   const row=document.createElement("label"),check=document.createElement("input")
+   check.type="checkbox";check.checked=chosen.has(b.id)
+   check.onchange=()=>{if(check.checked)chosen.add(b.id);else chosen.delete(b.id);count()}
+   row.append(check,[b.title,b.author,b.location].filter(Boolean).join(" · "))
+   row.dataset.search=normal([b.title,b.author,b.isbn].join(" "))
+   $(".chooseBooks").append(row)
+  }
+  count()
+  $("#placement input").oninput=e=>{for(const r of $(".chooseBooks").children)r.hidden=!r.dataset.search.includes(normal(e.target.value))}
+ }
+ function save(remove){
+  if(plan!==data.floorPlan||books.length!==initial.length||books.some((b,i)=>b.id!==initial[i].id||b._v!==initial[i]._v))return alert("Your library changed. Reopen this room to see the latest books.")
+  const name=form.elements.spaceName.value.trim()
+  const first=form.elements.first?.value.trim()
+  const target=room&&rooms.find(r=>r.name===room.name)
+  const list=isRoom?rooms:target.shelves
+  if(!remove){
+   if(!name||(!room&&!first)||/[,，›]/.test(name+(first||"")))return alert("Use a name without commas or ›.")
+   if(list.some(x=>x.name!==original&&labelKey(x.name)===labelKey(name)))return alert("That name is already in use.")
+  }
+  if(original){
+   const index=list.findIndex(x=>x.name===original)
+   if(remove)list.splice(index,1)
+   else list[index].name=name
+  }else list.push(isRoom?{name,shelves:[{name:first}]}:{name})
+  const next=books.map(b=>{
+   const [oldRoom,oldShelf]=address(b.location)
+   const inside=room&&labelKey(room.name)===labelKey(oldRoom)
+   let location
+   if(isRoom){
+    if(!inside)return b
+    location=remove?"":locationOf(name,oldShelf)
+   }else if(!remove&&chosen.has(b.id))location=locationOf(room.name,name)
+   else if(inside&&shelf&&labelKey(oldShelf)===labelKey(shelf.name))location=""
+   else return b
+   return location===b.location?b:stamp({...b,location})
+  })
+  saveHouse(rooms,next,isRoom?(remove?"":name):room.name)
+ }
+ form.onsubmit=e=>{e.preventDefault();save(false)}
+ if($("#dropSpace"))$("#dropSpace").onclick=()=>{if(confirm("Remove this "+kind+"? Its books will stay in your library as unplaced."))save(true)}
 }
