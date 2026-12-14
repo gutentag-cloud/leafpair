@@ -13,7 +13,12 @@ const rain = {
   cover:
     "https://cdn.shopify.com/s/files/1/0789/5472/5710/files/IMG_3535.jpg?v=1719678779&width=400",
 };
-export const editions = [rain];
+export const editions = [
+  rain,
+  {title:"神與人之間", author:"谷崎潤一郎", isbn:"9789620455988", source:"Pubu", language:"Chinese",
+   cover:"https://res1.pubu.tw/docs/530456/3084/-LeG15_l.jpg"},
+  {title:"神與人之間", author:"唐崇榮", isbn:"957587045X", source:"校園書房出版社", language:"Chinese"},
+];
 export const subject = (q) =>
   q.match(
     /https?:\/\/(?:book\.douban\.com\/subject|m\.douban\.com\/book\/subject)\/(\d{3,12})(?:[/?#]|$)/,

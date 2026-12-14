@@ -1,3 +1,4 @@
+import {ranker,matchesISBN} from "./search.js";
 import {liveShelf} from "./social.js"
 import {tracker,progress,stats,recommend} from "./journal.js"
 let live=null
@@ -40,7 +41,7 @@ const $ = (s) => document.querySelector(s),
       .replaceAll("&", "&amp;")
       .replaceAll("<", "&lt;")
       .replaceAll('"', "&quot;");
-const statuses = ["All books", "Reading", "Want to read", "Finished", "Unread"],
+const statuses = ["All books", "Reading", "Want to read", "Finished", "Unread", "Abandoned"],
   data = new Proxy(
     {},
     {
@@ -104,7 +105,7 @@ function publicCover(url) {
       u.protocol === "https:" &&
       !u.username &&
       !u.password &&
-      /^(s[0-9]*\.eslite\.com|(?:[a-z0-9-]+\.)*books\.com\.tw|thumbnail\.image\.rakuten\.co\.jp|cover\.openbd\.jp|covers\.openlibrary\.org|books\.google\.com|books\.googleusercontent\.com|img\d*\.doubanio\.com|pic\.arkread\.com|cdn\.shopify\.com|is\d+(-ssl)?\.mzstatic\.com)$/.test(
+      /^(res1\.pubu\.tw|s[0-9]*\.eslite\.com|(?:[a-z0-9-]+\.)*books\.com\.tw|thumbnail\.image\.rakuten\.co\.jp|cover\.openbd\.jp|covers\.openlibrary\.org|books\.google\.com|books\.googleusercontent\.com|img\d*\.doubanio\.com|pic\.arkread\.com|cdn\.shopify\.com|is\d+(-ssl)?\.mzstatic\.com)$/.test(
         u.hostname,
       )
     )
@@ -125,7 +126,7 @@ function knownEdition(b) {
     all.find(
       (x) =>
         normal(x.title) === title &&
-        (!code || code.length === 10 || x.isbn === code),
+        (code ? matchesISBN([x.isbn], code) : !b.author || !x.author || normal(b.author).includes(normal(x.author))),
     )
   );
 }
@@ -564,12 +565,10 @@ async function lookup(q) {
   input.value = q;
   let n = isbn(q),
     term = encodeURIComponent(n || q),
-    result = [...editions, ...picks,...works.slice(0,2)].filter((b) =>
-      n ? b.isbn === n : [b.title+b.author,work(b)?.ja,work(b)?.en,b.jaTitle,b.enTitle].some(x=>x&&normal(x).includes(normal(q))),
-    ),
-    mine = books.filter((b) =>
-      n ? b.isbn === n : [b.title+b.author,work(b)?.ja,work(b)?.en,b.jaTitle,b.enTitle].some(x=>x&&normal(x).includes(normal(q))),
-    );
+    rank = ranker(q,n),
+    result = subject(q) ? [] : [...editions, ...picks,...works.slice(0,2)].filter(rank),
+    mine = subject(q) ? [] : books.filter(rank);
+  let count = 0;
   out.innerHTML =
     '<div class=row><h2>Search results</h2><button id=back>Back to shelf</button></div><div id=matches></div><p id=msg>Checking catalogs…</p><a target=_blank href="https://' +
     (n
@@ -591,13 +590,15 @@ async function lookup(q) {
     if (seq !== key) return;
     out.querySelectorAll(".grid").forEach((x) => x.remove());
     let seen = new Set();
-    let all = [...mine, ...result].filter((b) => {
+    let all = [...mine, ...result].map(book=>({book,score:rank(book)}))
+      .filter(x=>x.score).sort((a,b)=>b.score-a.score).map(x=>x.book).filter((b) => {
       if (!b.title) return false;
       let k = b.isbn || b.title + b.author;
       if (seen.has(k)) return false;
       seen.add(k);
       return true;
     });
+    count = all.length;
     grid(
       all.slice(0, 24),
       (b) => edit(b),
@@ -624,7 +625,7 @@ async function lookup(q) {
             (n ? "isbn=" : "q=") +
             term,
         ).then((r) =>
-          r.docs.map((x) => ({
+          r.docs.filter(x=>!n||matchesISBN(x.isbn,n)).map((x) => ({
             source: "Open Library",
             title: x.title,
             author: x.author_name?.join(", "),
@@ -639,7 +640,7 @@ async function lookup(q) {
             (n ? "isbn:" : "") +
             term,
         ).then((r) =>
-          (r.items || []).map(({ volumeInfo: x }) => ({
+          (r.items || []).filter(({volumeInfo:x})=>!n||matchesISBN(x?.industryIdentifiers?.map(i=>i.identifier),n)).map(({ volumeInfo: x }) => ({
             source: "Google Books",
             title: x.title,
             author: x.authors?.join(", "),total:x.pageCount||"",genre:x.categories?.[0],language:x.language,
@@ -692,7 +693,7 @@ async function lookup(q) {
       (done.some((x) => x.status === "rejected")
         ? "Some catalogs were unavailable. "
         : "") +
-      "Tap a result to review and save. You can also import a product link or copied details.";
+      (count ? "Tap a result to review and save." : "No matching books found. Try the ISBN, a shorter title or a product link.");
 }
 $("#search").onsubmit = (e) => {
   e.preventDefault();
@@ -1078,7 +1079,8 @@ function finder(form,choose){
   }
   const query=encodeURIComponent(title||code)
   const term=title?"title="+query:"isbn="+code
-  const batch=items=>Promise.allSettled(items.map(x=>add(publicCover(x.cover),[x.source||"Edition",x.title,x.isbn].filter(Boolean).join(" · "),x)))
+  const relevant=title?ranker(title,""):null
+  const batch=items=>Promise.allSettled(items.filter(x=>!relevant||relevant(x)||code&&matchesISBN([x.isbn],code)).map(x=>add(publicCover(x.cover),[x.source||"Edition",x.title,x.isbn].filter(Boolean).join(" · "),x)))
   const fallback=document.createElement("div")
   fallback.innerHTML=cover(b)
   const image=fallback.firstElementChild

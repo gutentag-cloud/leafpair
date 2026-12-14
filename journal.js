@@ -23,7 +23,7 @@ export function progress(b) {
   const start = new Date(b.started + "T00:00:00"),
     now = new Date();
   now.setHours(0, 0, 0, 0);
-  if (n > 0 && n < total && start <= now) {
+  if (b.status !== "Abandoned" && n > 0 && n < total && start <= now) {
     now.setDate(
       now.getDate() +
         Math.ceil(
