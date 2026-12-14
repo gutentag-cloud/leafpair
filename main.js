@@ -1,3 +1,6 @@
+import {liveShelf} from "./social.js"
+import {tracker,progress,stats,recommend} from "./journal.js"
+let live=null
 import {syncShelf} from "./sync.js";
 import {boundaryCat} from "./cat.js";
 import img0 from "./416840704.jpg";
@@ -134,9 +137,9 @@ function cover(b) {
     ...new Set(
       [
         /^data:image\/(jpeg|png|webp);base64,/.test(b.cover) ? b.cover : null,
+        publicCover(b.cover),
         bundled[asset]||bundled[code+".jpg"],
         known?.cover,
-        publicCover(b.cover),
         jpCode(code) ? "https://thumbnail.image.rakuten.co.jp/@0_mall/book/cabinet/"+jpCode(code).slice(-4)+"/"+jpCode(code)+".jpg" : null,
         code
           ? "https://covers.openlibrary.org/b/isbn/" +
@@ -175,7 +178,7 @@ function shelfTools(list, refresh) {
   const tools = document.createElement("div");
   tools.className = "shelfTools";
   tools.innerHTML =
-    '<div role="group" aria-label="Shelf view"><button value="grid">▦ Grid</button><button value="list">☰ List</button></div><select aria-label="Sort books"><option value="recent">Recently edited</option><option value="author">Author A–Z</option><option value="title">Title A–Z</option><option value="started">Started · newest</option><option value="bought">Bought · newest</option><option value="date">Finished · newest</option></select>';
+    '<div role="group" aria-label="Shelf view"><button value="grid">▦ Grid</button><button value="list">☰ List</button><button value="wood">▥ Shelf</button></div><select aria-label="Sort books"><option value="recent">Recently edited</option><option value="author">Author A–Z</option><option value="title">Title A–Z</option><option value="started">Started · newest</option><option value="bought">Bought · newest</option><option value="date">Finished · newest</option></select>';
   out.append(tools);
   nameControls(tools, refresh);
   const key = data.lpSort || "recent";
@@ -244,6 +247,7 @@ function nameControls(container,refresh){
   container.append(label)
 }
 function grid(list, fn, detail = (b) => b.author) {
+  if(data.lpView==="wood" && (page==="home"||page==="friends") && list.length)return bookcase(list,fn)
   let g = document.createElement("div");
   g.className = data.lpView === "list" ? "grid compact" : "grid";
   out.append(g);
@@ -283,11 +287,16 @@ function grid(list, fn, detail = (b) => b.author) {
       btn.querySelector(".bookName").textContent=translated.title
       btn.querySelector("em").textContent=detail(translated)
     })
+    if(progress(b)){
+     const meter=document.createElement("span")
+     meter.className="meter";meter.textContent=progress(b);btn.append(meter)
+    }
     btn.onclick = () => fn(b);
     g.append(btn);
   });
 }
 function active(id) {
+  live?.leave()
   page=id
   seq++;
   for (let s of ["home", "friends"])
@@ -463,6 +472,8 @@ function edit(b = {}) {
       "</form>",
   );
   const editor = $("#editor");
+  tracker(editor,b,E)
+  finder(editor,url=>{img=url;$("#thumb").innerHTML=cover({cover:img})})
   const store = document.createElement("div");
   editor.querySelector(".photoRow").after(store);
   const updateStore = () => {
@@ -631,7 +642,7 @@ async function lookup(q) {
           (r.items || []).map(({ volumeInfo: x }) => ({
             source: "Google Books",
             title: x.title,
-            author: x.authors?.join(", "),
+            author: x.authors?.join(", "),total:x.pageCount||"",genre:x.categories?.[0],language:x.language,
             isbn: n || x.industryIdentifiers?.[0]?.identifier,
             cover: x.imageLinks?.thumbnail?.replace("http:", "https:"),
           })),
@@ -872,6 +883,9 @@ $("#friends").onclick = () => {
   active("friends");
   out.innerHTML =
     "<h2>Friends</h2><p>Open a friend’s Reading App link and save their snapshot here. A new snapshot with the same name replaces the previous one.</p>";
+  out.insertAdjacentHTML("afterbegin",'<div id="live"><h2>Live libraries</h2><div id="links"></div></div>')
+  if(live)live.render($("#links"),edit)
+  else $("#links").textContent="Sign in with Google to follow friends and share live updates."
   for (let f of friends) {
     let b = document.createElement("button");
     b.textContent = f[0] + " · " + f[1].length + " books";
@@ -887,7 +901,7 @@ $("#settings").onclick = () => {
   );
   $("article h2").insertAdjacentHTML("afterend",'<button id="recover">Recover books</button><label class="own"><input type="checkbox" id="motion">Jumping cat</label>')
   $("#motion").checked=cat.enabled()
-  $("#motion").onchange=e=>cat.set(e.target.checked)
+  $("#motion").onchange=e=>{cat.set(e.target.checked);if($(".nap"))$(".nap").hidden=!e.target.checked}
   $("#recover").onclick=recovery
   $("#local").onchange = (e) =>
     (data.lpLocal = e.target.checked ? "yes" : "no");
@@ -918,6 +932,7 @@ $("#settings").onclick = () => {
 };
 function openLink() {
   home();
+  if(location.hash.startsWith("#live=")){$("#friends").click();out.scrollIntoView()}
   if (location.hash.startsWith("#s=")) {
     try {
       let [name, list] = JSON.parse(
@@ -958,6 +973,7 @@ openLink();
 const cat=boundaryCat()
 const indicator=$("#syncState")
 function paintStatus(label){
+ live?.sync(label==="Synced ✓")
  statusLabel=label
  indicator.textContent=label
  $("#guestCopy").hidden=!(currentUID&&guestBooks().length)
@@ -1005,6 +1021,7 @@ $("#guestCopy").onclick=recovery
 $("#findBooks").onclick=recovery
 account(modal,(uid)=>{
  const next=uid?"reading-"+uid+"-":""
+ live?.stop();live=null
  currentUID=uid
  if(prefix!==next){
   cloud?.stop();prefix=next
@@ -1013,5 +1030,87 @@ account(modal,(uid)=>{
   friends=read("friends");tab=0;dlg.close()
   if(page!=="friends"||!$("#keep"))home()
  }
+ const refresh=()=>{if($("#links"))$("#friends").click()}
+ if(uid)live=liveShelf(uid,()=>books,refresh)
+ if(location.hash.startsWith("#live="))$("#friends").click()
+ else refresh()
  connect()
 })
+
+$("#stats").onclick=()=>modal(stats(books,E))
+$("#picks").onclick=()=>{
+ active("picks")
+ out.innerHTML="<h2>Cat’s picks</h2><p>Ranked on this device using your authors, languages, genres, stars and favourites. Tap a book to add it.</p>"
+ const result=recommend(books,display,[...works,...picks])
+ if(!result.length)out.insertAdjacentHTML("beforeend","<p>You’ve collected the whole selection!</p>")
+ grid(result,b=>edit({...b,status:"Want to read"}),b=>b.author+" · "+b.why)
+ out.scrollIntoView()
+}
+function finder(form,choose){
+ const button=document.createElement("button"),panel=document.createElement("div")
+ button.type="button";button.textContent="Find covers"
+ button.className="findCover";panel.className="choices"
+ form.querySelector(".photoRow").after(button,panel)
+ button.onclick=async()=>{
+  const b=Object.fromEntries(new FormData(form)),code=isbn(b.isbn),title=b.title.trim()
+  if(!code&&!title){panel.textContent="Enter a title or ISBN first.";return}
+  button.disabled=true;button.textContent="Finding covers…";panel.replaceChildren()
+  const seen=new Set()
+  async function add(url,label,edition){
+   if(!url||seen.has(url)||seen.size>=24)return
+   seen.add(url)
+   const image=new Image()
+   image.referrerPolicy="no-referrer";image.src=url
+   await Promise.race([image.decode(),new Promise((_,reject)=>setTimeout(reject,9000))])
+   if(image.naturalWidth<30)return
+   const option=document.createElement("button")
+   option.type="button";option.append(image,label)
+   option.onclick=()=>{
+    choose(url)
+    if(edition?.isbn && isbn(String(edition.isbn)) && isbn(form.elements.isbn.value)!==isbn(String(edition.isbn)) && confirm("Use ISBN "+edition.isbn+" for this edition too?")){
+     form.elements.isbn.value=edition.isbn
+     form.elements.isbn.dispatchEvent(new Event("input",{bubbles:true}))
+    }
+    panel.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===option))
+    button.textContent="Cover selected ✓ · Search again"
+   }
+   panel.append(option)
+  }
+  const query=encodeURIComponent(title||code)
+  const term=title?"title="+query:"isbn="+code
+  const batch=items=>Promise.allSettled(items.map(x=>add(publicCover(x.cover),[x.source||"Edition",x.title,x.isbn].filter(Boolean).join(" · "),x)))
+  const fallback=document.createElement("div")
+  fallback.innerHTML=cover(b)
+  const image=fallback.firstElementChild
+  const urls=image?[image.src,...JSON.parse(image.dataset.next)]:[]
+  const jobs=urls.map(url=>add(url,code||"Matched title"))
+  jobs.push(json("https://openlibrary.org/search.json?limit=6&fields=title,cover_i,isbn&"+term).then(r=>batch(r.docs.map(x=>({source:"Open Library",title:x.title,cover:x.cover_i&&"https://covers.openlibrary.org/b/id/"+x.cover_i+"-L.jpg"})))),
+   json("https://www.googleapis.com/books/v1/volumes?q="+(code?"isbn:"+code:query)).then(r=>batch(r.items.map(({volumeInfo:x})=>({source:"Google",title:x.title,isbn:x.industryIdentifiers?.[0]?.identifier,cover:x.imageLinks?.thumbnail?.replace("http:","https:")})))))
+  if(title)jobs.push(json("https://itunes.apple.com/search?country="+(/[ぁ-ヿ]/.test(title)?"jp":"hk")+"&media=ebook&limit=5&term="+query).then(r=>batch(r.results.map(x=>({source:"Apple",title:x.trackName,cover:x.artworkUrl100?.replace("100x100","600x600")})))))
+  if(japanese(code))jobs.push(original(code).then(batch))
+  if(code||/[一-龥]/.test(title))jobs.push(chinese(code||title,code).then(batch))
+  await Promise.allSettled(jobs)
+  button.disabled=false
+  if(!panel.children.length)panel.textContent="No covers loaded. Try a title or choose a photo."
+  if(button.textContent.startsWith("Finding"))button.textContent="Find covers"
+ }
+}
+function bookcase(list,fn){
+ const box=document.createElement("div")
+ box.className="case"
+ box.innerHTML='<div class="nap" aria-hidden="true"><svg viewBox="0 0 100 60" fill="#ffb057" stroke="#483149" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"><path d="M27 54Q19 27 60 24Q92 20 90 53Z"/><path d="M57 25l4 10 5-11M73 25l3 9 3-7" fill="#ba5940"/><path d="M79 39Q108 59 59 53" fill="none" stroke-width="10"/><path d="M79 39Q108 59 59 53" fill="none" stroke="#ffb057" stroke-width="5"/><path d="M9 33L8 16 22 25Q28 23 34 25L47 16 46 34Q56 55 27 55Q1 55 9 33Z"/><path d="M15 37q4 5 8 0m9 0q4 5 8 0m-14 6h3M3 42l8 1m33 0 8-2" fill="none"/><ellipse cx="22" cy="53" rx="8" ry="4"/><ellipse cx="40" cy="53" rx="8" ry="4"/></svg>z Z</div>'
+ const colors=["#bc4157","#356494","#27796e","#845296","#b35323","#3c507c","#a43565","#367052"]
+ list.forEach((b,i)=>{
+  const spine=document.createElement("button"),shown=display(b,data.lpNames||"ja")
+  spine.title=[shown.title,shown.author].filter(Boolean).join(" · ")
+  spine.setAttribute("aria-label",spine.title)
+  spine.style.setProperty("--ink",colors[i%colors.length])
+  spine.style.height=(150+(i*29+shown.title.length*7)%41)+"px";spine.style.setProperty("--h",spine.style.height)
+  spine.innerHTML='<span>'+E(shown.title)+'</span><b>'+(b.favorite?"♥":"✦")+'</b>'
+  spine.onclick=()=>fn(b)
+  box.append(spine)
+ })
+ out.append(box)
+ box.firstChild.hidden=localStorage.getItem("reading-cat")==="off"
+ box.firstChild.insertAdjacentHTML("beforeend",'<svg class="climber" viewBox="0 0 64 96" fill="#ffb057" stroke="#483149" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M37 69Q60 92 55 65" fill="none" stroke-width="8"/><path d="M37 69Q60 92 55 65" fill="none" stroke="#ffb057" stroke-width="4"/><path d="M18 37Q8 74 25 75L23 83Q31 88 34 74Q54 73 43 36Z"/><path d="M21 45Q6 42 13 14Q20 9 21 18L22 30M44 47Q55 47 53 24Q49 18 45 26L44 34"/><path d="M15 25L14 8 26 17H36L47 7 48 27Q53 43 31 43Q10 43 15 25Z"/><path d="M23 27v3m15-3v3m-9 4h3m-15 18 9 3-10 2m25 3-8 3 8 2" fill="none"/></svg>')
+}
