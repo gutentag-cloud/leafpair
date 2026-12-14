@@ -1,7 +1,8 @@
 import {sanmin,catalogues,coverRank} from "./catalogues.js"
 import {ranker,matchesISBN} from "./search.js";
 import {liveShelf} from "./social.js"
-import {tracker,progress,stats,recommend} from "./journal.js"
+import {makeWorkbook} from "./workbook.js"
+import {tracker,progress,stats,recommend,activity,recordUpdate} from "./journal.js"
 let live=null
 import {syncShelf} from "./sync.js";
 import {boundaryCat} from "./cat.js";
@@ -473,7 +474,7 @@ function edit(b = {}) {
       E(b.bought) +
       '"></label><label>Started reading<input type=date name=started value="' +
       E(b.started) +
-      '"></label><label>Finished on<input type=date name=date value="' +
+      '"></label><label>Finished on (optional)<input type=date name=date value="' +
       E(b.date) +
       '"></label></div><label>Lent to · clear when returned<input name=loan value="' +
       E(b.loan) +
@@ -485,6 +486,12 @@ function edit(b = {}) {
   );
   const editor = $("#editor");
   tracker(editor,b,E)
+  if(old){
+   const log=document.createElement("details")
+   log.className="translations"
+   log.innerHTML="<summary>Reading history</summary>"+(activity([b]).map(x=>"<p>"+E(eventLabel(x))+"</p>").join("")||"<p>Save a status or page change to start your history.</p>")
+   editor.querySelector(".bookDates").after(log)
+  }
   finder(editor,url=>{picked=true;img=url;$("#thumb").innerHTML=cover({cover:img})})
   const store = document.createElement("div");
   editor.querySelector(".photoRow").after(store);
@@ -548,7 +555,7 @@ function edit(b = {}) {
     }
     if (!item.title.trim()) return;
     persist([
-      stamp({ ...old,...item, coverPicked:picked||!!old?.coverPicked, cover: img, id: old?.id || crypto.randomUUID() }),
+      stamp({ ...old,...item, updates:recordUpdate(old,item), coverPicked:picked||!!old?.coverPicked, cover: img, id: old?.id || crypto.randomUUID() }),
       ...books.filter((x) => x.id !== old?.id),
     ]);
   };
@@ -884,18 +891,31 @@ function view([name, list], incoming = false) {
     (b) => edit(b),
     (b) => [b.author, b.status].filter(Boolean).join(" · "),
   );
+  if(incoming)$("#keep").className="green"
   $("#keep").onclick = () => {
     if (!incoming && !confirm("Remove snapshot?")) return;
     friends = friends.filter((x) => x[0] !== name);
     if (incoming) friends.unshift([name, list]);
     data["lp-friends"] = JSON.stringify(friends);
     $("#friends").click();
+    if(incoming){
+     $("#snapshots").textContent="Saved on this device · "+name
+     $("#snapshots").scrollIntoView()
+    }
   };
 }
 $("#friends").onclick = () => {
   active("friends");
   out.innerHTML =
-    "<h2>Friends</h2><p>Open a friend’s Reading App link and save their snapshot here. A new snapshot with the same name replaces the previous one.</p>";
+    '<h2 id="snapshots">Saved snapshots</h2><p>Paste a snapshot link, then tap Save snapshot. Snapshots stay on this device. A new one with the same name replaces the previous copy.</p><form id="openInvite"><input aria-label="Friend link" placeholder="Paste snapshot or live link" required><button class=green>Open link</button></form>';
+  $("#openInvite").onsubmit=e=>{
+   e.preventDefault()
+   const hash=e.target.querySelector("input").value.trim().split("#").pop()
+   if(!/^(s=[a-zA-Z0-9+/]+=*|live=[\w-]+\/[a-f0-9-]{36})$/.test(hash))return alert("Paste a Reading App link.")
+   history.replaceState(null,"",location.pathname+"#"+hash)
+   openLink()
+   if(hash.startsWith("live=")&&live)$("#friends").click()
+  }
   out.insertAdjacentHTML("afterbegin",'<div id="live"><h2>Live libraries</h2><div id="links"></div></div>')
   if(live)live.render($("#links"),edit)
   else $("#links").textContent="Sign in with Google to follow friends and share live updates."
@@ -908,7 +928,7 @@ $("#friends").onclick = () => {
 };
 $("#settings").onclick = () => {
   modal(
-    '<h2>Settings</h2><p>Sign in with Google to sync your library, including notes, dates and photos. Guest books stay on this device. Keep an export for extra protection.</p><button id=export class=green>Export backup</button><label>Restore backup<input id=restore type=file accept=".json"></label><label><input style="width:auto" type=checkbox id=local ' +
+    '<h2>Settings</h2><p>Sign in with Google to sync your library, including notes, dates and photos. Guest books stay on this device. Keep an export for extra protection.</p><button id=sheet class=green>Export Excel</button> <button id=export>Export backup</button><label>Restore backup<input id=restore type=file accept=".json"></label><label><input style="width:auto" type=checkbox id=local ' +
       (data.lpLocal === "yes" ? "checked" : "") +
       '> Use local Douban and Ollama helper</label><p>Requires the <a href="https://github.com/gutentag-cloud/leafpair#local-helper" target=_blank>desktop helper</a> on this device. Sends ISBNs and cover photos to localhost.</p>',
   );
@@ -918,6 +938,7 @@ $("#settings").onclick = () => {
   $("#recover").onclick=recovery
   $("#local").onchange = (e) =>
     (data.lpLocal = e.target.checked ? "yes" : "no");
+  $("#sheet").onclick=exportExcel
   $("#export").onclick = () => {
     let a = document.createElement("a");
     a.download = "reading-app.json";
@@ -1050,7 +1071,62 @@ account(modal,(uid)=>{
  connect()
 })
 
-$("#stats").onclick=()=>modal(stats(books,E))
+function eventLabel(x){
+ const when=x.kind==="Update"?new Date(x.at).toLocaleString():x.at
+ return [when,x.kind==="Update"?x.status:x.kind,x.current!==undefined&&x.current!==""?"p. "+x.current+(x.total?" / "+x.total:""):""].filter(Boolean).join(" · ")
+}
+function showStats(period="all"){
+ modal(stats(books,E,period))
+ $("#sheet").onclick=exportExcel
+ $("#period").onchange=e=>{const y=dlg.scrollTop;showStats(e.target.value);dlg.scrollTop=y}
+ $("#history").onclick=()=>{
+  modal('<h2>Reading history</h2><button class=green id=backStats>Back to stats</button><p>Includes your saved start and finish dates and new status and page updates. Update times show when you saved.</p><label>Filter by status<select id=events>'+statuses.map(s=>'<option>'+E(s)+'</option>').join("")+'</select></label><div id=timeline></div>')
+  $("#backStats").onclick=()=>showStats(period)
+  const events=activity(books)
+  function draw(){
+   const list=$("#timeline")
+   list.replaceChildren()
+   for(const event of events){
+    if($("#events").selectedIndex&&event.status!==$("#events").value)continue
+    const button=document.createElement("button")
+    button.innerHTML="<b>"+E(event.book.title)+"</b><span>"+E(eventLabel(event))+"</span>"
+    button.onclick=()=>edit(event.book)
+    list.append(button)
+   }
+   if(!list.children.length)list.textContent="No recorded updates yet."
+  }
+  $("#events").onchange=draw
+  draw()
+ }
+}
+$("#stats").onclick=()=>showStats()
+async function exportExcel(e){
+ const button=e.currentTarget,owner=prefix
+ button.disabled=true;button.textContent="Preparing workbook…"
+ try{
+  if(!window.ExcelJS)await script("exceljs.min.js?v=4.4.0")
+  if(owner!==prefix||!button.isConnected)return
+  const blob=await makeWorkbook(books,b=>{
+   const node=document.createElement("template")
+   node.innerHTML=cover(b)
+   return node.content.firstElementChild?.getAttribute("src")
+  })
+  if(owner!==prefix||!button.isConnected||!dlg.open)return
+  const a=document.createElement("a")
+  a.download="Reading-App.xlsx"
+  a.href=URL.createObjectURL(blob)
+  a.className="downloadSheet"
+  a.textContent="Download Reading-App.xlsx"
+  button.after(a)
+  button.remove()
+  a.click()
+  dlg.addEventListener("close",()=>setTimeout(()=>URL.revokeObjectURL(a.href),60000),{once:true})
+ }catch(err){
+  console.warn(err)
+  button.disabled=false;button.textContent="Retry Excel export"
+  alert("Could not create the spreadsheet. Check your connection and try again.")
+ }
+}
 $("#picks").onclick=()=>{
  active("picks")
  out.innerHTML="<h2>Cat’s picks</h2><p>Ranked on this device using your authors, languages, genres, stars and favourites. Tap a book to add it.</p>"

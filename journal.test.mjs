@@ -28,3 +28,14 @@ test("rating affects rank and saved titles are excluded", () => {
   assert.notEqual(result(1)[0].title, "Three");
   assert.ok(!result(5).some((b) => b.title === "One"));
 });
+import { activity, recordUpdate } from "./journal.js";
+test("finish dates can remain blank and status changes persist separately", () => {
+  const started = {status:"Reading",current:"21",total:"320"}
+  started.updates=recordUpdate(null,started)
+  const finished={status:"Finished",current:"320",total:"320",date:""}
+  finished.updates=recordUpdate(started,finished)
+  assert.equal(recordUpdate(finished,{...finished,notes:"revised"}).length,2)
+  assert.equal(activity([finished]).length,2)
+  assert.match(stats([finished],String),/1 finished without a date/)
+  assert.match(stats([{...finished,date:"2015-03-21"}],String,"2015"),/1 finished · by month/)
+})

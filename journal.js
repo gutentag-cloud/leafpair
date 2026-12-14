@@ -73,28 +73,99 @@ export function tracker(form, b, E) {
   form.addEventListener("submit", () => {
     if (f.status.value === "Finished") {
       if (f.total.value) f.current.value = f.total.value;
-      if (!f.date.value && b.status !== "Finished") {
-        const now = new Date();
-        f.date.value = new Date(now - now.getTimezoneOffset() * 60000)
-          .toISOString()
-          .slice(0, 10);
-      }
     }
   });
   paint();
 }
-export function stats(books, E) {
+export function recordUpdate(old, item, now = new Date()) {
+  const log = Array.isArray(old?.updates) ? old.updates.slice() : [];
+  if (
+    !old ||
+    ["status", "current", "total"].some(
+      (k) => String(old[k] ?? "") !== String(item[k] ?? ""),
+    )
+  ) {
+    log.push({
+      at: now.toISOString(),
+      status: item.status,
+      current: item.current,
+      total: item.total,
+    });
+  }
+  return log;
+}
+export function activity(books) {
+  return books
+    .flatMap((b) => {
+      const events = [...(Array.isArray(b.updates) ? b.updates : [])]
+        .filter((x) => x && typeof x.at === "string")
+        .map((x) => ({ ...x, book: b, kind: "Update" }));
+      if (b.started)
+        events.push({
+          at: b.started,
+          status: "Reading",
+          kind: "Started",
+          book: b,
+        });
+      if (b.date)
+        events.push({
+          at: b.date,
+          status: "Finished",
+          kind: "Finished",
+          book: b,
+        });
+      return events;
+    })
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
+export function stats(books, E, period = "all") {
   const done = books.filter((b) => b.status === "Finished");
-  const months = Array.from({ length: 6 }, (_, i) => {
-    const now = new Date(),
-      date = new Date(now.getFullYear(), now.getMonth() + i - 5, 1);
-    const key =
-      date.getFullYear() + "-" + String(date.getMonth() + 1).padStart(2, "0");
-    return [
-      date.toLocaleString("en", { month: "short" }),
-      done.filter((b) => b.date?.startsWith(key)).length,
-    ];
-  });
+  const dated = done.filter((b) => /^\d{4}-\d{2}-\d{2}$/.test(b.date));
+  const now = new Date();
+  const years = [
+    ...new Set([
+      String(now.getFullYear()),
+      ...dated.map((b) => b.date.slice(0, 4)),
+    ]),
+  ].sort();
+  const months =
+    period === "all"
+      ? years.map((y) => [y, dated.filter((b) => b.date.startsWith(y)).length])
+      : Array.from({ length: period === "recent" ? 6 : 12 }, (_, i) => {
+          const d =
+            period === "recent"
+              ? new Date(now.getFullYear(), now.getMonth() + i - 5, 1)
+              : new Date(Number(period), i, 1);
+          const key =
+            d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0");
+          return [
+            d.toLocaleString("en", { month: "short" }),
+            dated.filter((b) => b.date.startsWith(key)).length,
+          ];
+        });
+  const options = [
+    ["all", "All years"],
+    ["recent", "Last 6 months"],
+    ...years
+      .slice()
+      .reverse()
+      .map((y) => [y, y]),
+  ];
+  const selector =
+    '<label>Finished books by period<select id="period">' +
+    options
+      .map(
+        ([value, name]) =>
+          '<option value="' +
+          value +
+          '" ' +
+          (period === value ? "selected" : "") +
+          ">" +
+          name +
+          "</option>",
+      )
+      .join("") +
+    "</select></label>";
   const max = Math.max(1, ...months.map((m) => m[1]));
   function top(key, label) {
     const count = new Map();
@@ -117,7 +188,7 @@ export function stats(books, E) {
     );
   }
   return (
-    '<h2>Reading stats</h2><div class="totals">' +
+    '<h2>Reading stats</h2><button class=green id=history>Reading history</button> <button id=sheet>Export Excel</button><h3>All-time totals</h3><div class="totals">' +
     [
       [books.length, "Books"],
       [done.length, "Finished"],
@@ -125,7 +196,13 @@ export function stats(books, E) {
     ]
       .map(([n, l]) => "<div><b>" + n + "</b>" + l + "</div>")
       .join("") +
-    '</div><h3>Finished by month</h3><div class="months">' +
+    "</div>" +
+    selector +
+    "<h3>" +
+    months.reduce((sum, m) => sum + m[1], 0) +
+    " finished · " +
+    (period === "all" ? "by year" : "by month") +
+    '</h3><div class="months">' +
     months
       .map(
         ([label, n]) =>
@@ -138,7 +215,19 @@ export function stats(books, E) {
           "</div>",
       )
       .join("") +
-    "</div><p>Based on finish dates. Page counts include logged progress.</p>" +
+    "</div><p>" +
+    (done.length - dated.length) +
+    " finished without a date. These count toward all-time totals only.</p><h3>Current status</h3>" +
+    [...new Set(books.map((b) => b.status))]
+      .map(
+        (s) =>
+          '<span class="pill">' +
+          E(s) +
+          " · " +
+          books.filter((b) => b.status === s).length +
+          "</span>",
+      )
+      .join("") +
     top("author", "Most collected authors") +
     top("genre", "Genres") +
     top("language", "Languages")
