@@ -492,6 +492,6 @@ progress{display:block;accent-color:#9059bf;width:100%;height:13px}
 }
 .choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));max-height:360px;overflow:auto}
 .choices button{width:100%;overflow-wrap:anywhere}
-.choices button[data-score="3"]{background:#d7f0e2}
+.choices button.isbnMatch{background:#d7f0e2}
 .findCover+button{background:#e8dafa}
 .findCover:disabled{opacity:.65}

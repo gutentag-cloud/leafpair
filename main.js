@@ -1,3 +1,4 @@
+import {sanmin,catalogues,coverRank} from "./catalogues.js"
 import {ranker,matchesISBN} from "./search.js";
 import {liveShelf} from "./social.js"
 import {tracker,progress,stats,recommend} from "./journal.js"
@@ -107,7 +108,7 @@ function publicCover(url) {
       u.protocol === "https:" &&
       !u.username &&
       !u.password &&
-      /^(res1\.pubu\.tw|s[0-9]*\.eslite\.com|(?:[a-z0-9-]+\.)*books\.com\.tw|thumbnail\.image\.rakuten\.co\.jp|cover\.openbd\.jp|covers\.openlibrary\.org|books\.google\.com|books\.googleusercontent\.com|img\d*\.doubanio\.com|pic\.arkread\.com|cdn\.shopify\.com|is\d+(-ssl)?\.mzstatic\.com)$/.test(
+      /^(cdnec\.sanmin\.com\.tw|im\d+\.book\.com\.tw|cdn\.weread\.qq\.com|wfqqreader-1252317822\.image\.myqcloud\.com|res1\.pubu\.tw|s[0-9]*\.eslite\.com|(?:[a-z0-9-]+\.)*books\.com\.tw|thumbnail\.image\.rakuten\.co\.jp|cover\.openbd\.jp|covers\.openlibrary\.org|books\.google\.com|books\.googleusercontent\.com|img\d*\.doubanio\.com|pic\.arkread\.com|cdn\.shopify\.com|is\d+(-ssl)?\.mzstatic\.com)$/.test(
         u.hostname,
       )
     )
@@ -138,13 +139,17 @@ function cover(b) {
   const asset = matchedWork?.asset && (!isbn(String(b.isbn||"")) || matchesISBN([matchedWork.isbn],isbn(String(b.isbn)))) ? matchedWork.asset : "";
   const code = isbn(String(b.isbn || "")) || known?.isbn;
   const localImage = bundled[asset] || bundled[known?.isbn+".jpg"] || bundled[code+".jpg"];
+  const saved=publicCover(b.cover)
+  const exactImage=sanmin(code)
   const urls = [
     ...new Set(
       [
         /^data:image\/(jpeg|png|webp);base64,/.test(b.cover) ? b.cover : null,
-        b.cover !== known?.cover && publicCover(b.cover),
+        (b.coverPicked || (!exactImage && b.cover !== known?.cover)) && saved,
         localImage,
-        publicCover(b.cover),
+        exactImage,
+        saved,
+        saved.includes("/t7_") && saved.replace("/t7_","/s_"),
         known?.cover,
         jpCode(code) ? "https://thumbnail.image.rakuten.co.jp/@0_mall/book/cabinet/"+jpCode(code).slice(-4)+"/"+jpCode(code)+".jpg" : null,
         code
@@ -543,7 +548,7 @@ function edit(b = {}) {
     }
     if (!item.title.trim()) return;
     persist([
-      stamp({ ...old,...item, cover: img, id: old?.id || crypto.randomUUID() }),
+      stamp({ ...old,...item, coverPicked:picked||!!old?.coverPicked, cover: img, id: old?.id || crypto.randomUUID() }),
       ...books.filter((x) => x.id !== old?.id),
     ]);
   };
@@ -599,7 +604,7 @@ async function lookup(q) {
     let all = [...mine, ...result].map(book=>({book,score:rank(book)}))
       .filter(x=>x.score).sort((a,b)=>b.score-a.score).map(x=>x.book).filter((b) => {
       if (!b.title) return false;
-      let k = b.isbn || b.title + b.author;
+      let k = b.isbn || (/^(三民|博客來|微信讀書)/.test(b.source) ? b.cover : b.title + b.author);
       if (seen.has(k)) return false;
       seen.add(k);
       return true;
@@ -655,6 +660,7 @@ async function lookup(q) {
           })),
         ),
       ];
+  if(!link)jobs.push(...catalogues(n?"":q,n).map(request=>request.then(rows=>rows.filter(x=>n||coverRank(q,x.title)||normal(x.author||"").includes(normal(q))))))
   if (japanese(n))jobs.push(original(n))
   if (n && data.lpLocal === "yes")
     jobs.push(json(local + "/?isbn=" + n).then((x) => [x]));
@@ -1069,11 +1075,16 @@ function finder(form,choose){
   hint.textContent="Tap a cover to preview it, then save the book. Other editions may differ."
   const seen=new Set()
   async function add(url,label,edition){
-   if(!url||seen.has(url)||seen.size>=60)return
+   if(!url||seen.has(url)||seen.size>=90)return
    seen.add(url)
    const image=new Image()
    image.referrerPolicy="no-referrer";image.src=url
-   await Promise.race([image.decode(),new Promise((_,reject)=>setTimeout(reject,9000))])
+   try{
+    await Promise.race([image.decode(),new Promise((_,reject)=>setTimeout(reject,10000))])
+   }catch{
+    if(url.includes("/t7_"))return add(url.replace("/t7_","/s_"),label,edition)
+    return
+   }
    if(image.naturalWidth<30)return
    const option=document.createElement("button")
    option.type="button";option.append(image,label)
@@ -1087,15 +1098,32 @@ function finder(form,choose){
     button.textContent="Cover selected ✓ · Search again"
    }
    const exact=code && matchesISBN([edition?.isbn],code)
-   option.dataset.score=exact?3:edition?.author&&b.author&&normal(edition.author).includes(normal(b.author))?2:1
+   const authorOK=edition?.author&&b.author&&normal(edition.author).includes(normal(b.author))
+   const titleScore=edition?.title&&title?coverRank(title,edition.title):0
+   option.dataset.score=exact?100:(authorOK?40:0)+10*titleScore+Math.min(image.naturalWidth/100,6)
+   if(exact)option.className="isbnMatch"
    if(exact)option.prepend("ISBN match")
+   hint.textContent="Tap to preview. Title matches may be different editions."
    panel.insertBefore(option,[...panel.children].find(x=>+x.dataset.score<+option.dataset.score)||null)
   }
   const terms=[...new Set([title,...(wide?[normal(title),b.jaTitle,b.enTitle,work(b)?.ja,work(b)?.en,title.split(/[：:（(【]/)[0]]:[])].filter(Boolean))]
   const matches=terms.map(t=>ranker(t,""))
-  const batch=items=>Promise.allSettled(items.filter(x=>x.title&&(!matches.length||matches.some(rank=>rank(x)>=3)||code&&matchesISBN([x.isbn],code))).map(x=>
+  const batch=items=>Promise.allSettled(items.filter(x=>{
+    if(!x.title)return false
+    if(code&&matchesISBN([x.isbn],code))return true
+    if(!matches.length)return false
+    if(/[一-龥]/.test(title))return terms.some(term=>coverRank(term,x.title))
+    return matches.some(rank=>rank(x)>=3)
+  }).slice(0,16).map(x=>
     add(publicCover(x.cover),[x.title,x.author,x.source,x.isbn].filter(Boolean).join(" · "),x)))
   const jobs=[]
+  const sm=sanmin(code)
+  if(sm)jobs.push(add(sm,"三民 · "+code,{isbn:code}))
+  for(const request of catalogues(title,title?"":code))jobs.push(request.then(batch))
+  if(wide&&title&&/^[一-龥]/.test(title)&&b.author) {
+   const query=encodeURIComponent(normal(b.author)+" "+normal(title))
+   jobs.push(json("https://itunes.apple.com/search?country=tw&media=ebook&limit=12&term="+query).then(r=>batch(r.results.map(x=>({source:"Apple TW",title:x.trackName,author:x.artistName,cover:x.artworkUrl100?.replace("100x100","600x600")})))))
+  }
   const local=knownEdition(b)
   for(const x of [...editions,...picks,...works]){
    if(x!==local&&!(wide&&matches.some(rank=>rank(x)===5)))continue
