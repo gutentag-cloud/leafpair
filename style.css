@@ -528,3 +528,11 @@ progress{display:block;accent-color:#9059bf;width:100%;height:13px}
 .quickTitle{overflow-wrap:anywhere}
 #dropLabel{color:#943045}
 .case button b[title]{padding:4px 10px;margin:-4px 0;font-size:18px}
+.collections select:nth-child(3),.place{background:#ffdfdf;color:#793a4d}
+.place{display:table;font-size:12px;padding:4px 8px;border-radius:9px;overflow-wrap:anywhere;max-width:100%;margin-top:5px}
+.compact .place{grid-column:2;justify-self:start}
+@media(max-width:610px){
+ .collections{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .collections select{width:100%}
+ .kind button{font-size:12px;padding:12px 3px}
+}

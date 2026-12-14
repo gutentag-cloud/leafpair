@@ -61,10 +61,11 @@ export async function makeWorkbook(books, coverSource) {
       "Record ID",
       "Custom shelves",
       "Tags",
+      "Home location",
     ],
     [
       34, 24, 19, 19, 11, 14, 14, 15, 15, 15, 11, 12, 14, 20, 16, 24, 48, 30,
-      22, 32, 22, 14, 48, 25, 26, 40, 32, 32,
+      22, 32, 22, 14, 48, 25, 26, 40, 32, 32, 32,
     ],
     "FF594183",
   );
@@ -128,6 +129,7 @@ export async function makeWorkbook(books, coverSource) {
       text(b.id),
       labels(b.customShelves).join(", "),
       labels(b.tags).join(", "),
+      text(b.location),
     ]);
     row.alignment = { vertical: "middle", wrapText: true };
     row.height = 46;

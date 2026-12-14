@@ -195,8 +195,9 @@ function shelfTools(list, refresh) {
     '<div role="group" aria-label="Shelf view"><button value="grid">▦ Grid</button><button value="list">☰ List</button><button value="wood">▥ Shelf</button></div><select aria-label="Sort books"><option value="recent">Recently edited</option><option value="author">Author A–Z</option><option value="title">Title A–Z</option><option value="started">Started · newest</option><option value="bought">Bought · newest</option><option value="date">Finished · newest</option></select>';
   out.append(tools);
   nameControls(tools, refresh);
-  const key = data.lpSort || "recent";
   const select = tools.querySelector("select");
+  if(page==="home")select.add(new Option("Home location","location"))
+  const key = page!=="home"&&data.lpSort==="location"?"recent":data.lpSort || "recent";
   select.value = key;
   select.onchange = () => {
     data.lpSort = select.value;
@@ -222,6 +223,10 @@ function shelfTools(list, refresh) {
       .trim();
   if (key !== "recent")
     list.sort((a, b) => {
+      if(key==="location"){
+        const x=String(a.location||"").trim(),y=String(b.location||"").trim()
+        return Number(!x)-Number(!y)||collator.compare(x,y)||collator.compare(a.title,b.title)
+      }
       const x = text(display(a,data.lpNames||"ja")[key]),
         y = text(display(b,data.lpNames||"ja")[key]);
       return (
@@ -309,6 +314,10 @@ function grid(list, fn, detail = (b) => b.author) {
     if(b.id&&books.includes(b)){
       const wrap=document.createElement("div"),quick=document.createElement("button")
       wrap.className="savedCard"
+      if(b.location){
+       const place=document.createElement("span")
+       place.className="place";place.textContent="⌂ "+b.location;btn.append(place)
+      }
       const tags=[...labels(b.customShelves),...labels(b.tags).map(x=>"#"+x)]
       if(tags.length){
        const meta=document.createElement("span")
@@ -362,7 +371,7 @@ function home() {
   for(const [field,title] of Object.entries(groups)){
     const select=document.createElement("select")
     select.setAttribute("aria-label","Filter "+title)
-    select.add(new Option(field==="tags"?"All tags":"All shelves",""))
+    select.add(new Option(field==="location"?"All locations":field==="tags"?"All tags":"All shelves",""))
     for(const name of names(books,field))select.add(new Option(name,name,false,labelKey(name)===labelKey(filters[field]||"")))
     select.onchange=()=>{filters[field]=select.value;tab=0;home()}
     bar.append(select)
@@ -378,7 +387,7 @@ function home() {
     );
     grid(picks, (b) => edit(b));
   } else {
-    out.insertAdjacentHTML("beforeend", "<h2>" + E([filters.customShelves,filters.tags&&"#"+filters.tags,tab||!Object.values(filters).some(Boolean)?shelves[tab]:""].filter(Boolean).join(" · ")) + "</h2>");
+    out.insertAdjacentHTML("beforeend", "<h2>" + E([filters.location,filters.customShelves,filters.tags&&"#"+filters.tags,tab||!Object.values(filters).some(Boolean)?shelves[tab]:""].filter(Boolean).join(" · ")) + "</h2>");
     if (!list.length)
       out.insertAdjacentHTML(
         "beforeend",
@@ -579,7 +588,7 @@ function edit(b = {}) {
   $("#editor").onsubmit = (e) => {
     e.preventDefault();
     let item = Object.fromEntries(new FormData(e.target));
-    for(const field of Object.keys(groups))item[field]=labels(item[field])
+    for(const field of Object.keys(groups))item[field]=field==="location"?item[field].trim():labels(item[field])
     item.owned = e.target.elements.owned.checked;
     item.favorite=e.target.elements.favorite.checked
     if(old&&books.find(x=>x.id===old.id)?._v!==old._v || old&&!books.some(x=>x.id===old.id)){
@@ -1270,7 +1279,7 @@ function bookcase(list,fn){
  const colors=["#bc4157","#356494","#27796e","#845296","#b35323","#3c507c","#a43565","#367052"]
  list.forEach((b,i)=>{
   const spine=document.createElement("button"),shown=display(b,data.lpNames||"ja")
-  spine.title=[shown.title,shown.author].filter(Boolean).join(" · ")
+  spine.title=[shown.title,shown.author,b.location].filter(Boolean).join(" · ")
   spine.setAttribute("aria-label",spine.title)
   spine.style.setProperty("--ink",colors[i%colors.length])
   spine.style.height=(150+(i*29+shown.title.length*7)%41)+"px";spine.style.setProperty("--h",spine.style.height)
@@ -1289,24 +1298,24 @@ function bookcase(list,fn){
 }
 
 function organize(field="customShelves",previous=""){
- const initial=books.slice()
- modal('<h2>Organize books</h2><form id=organizer><div class="kind"><button type=button value=customShelves>Bookshelves</button><button type=button value=tags>Tags</button></div><label>Choose or create<select name=existing></select></label><label>'+(field==="tags"?"Tag":"Shelf")+' name<input name=labelName required value="'+E(previous)+'" placeholder="'+(field==="tags"?"Japanese fiction":"Book club")+'"></label><label>Choose books<input type=search placeholder="Filter by title or author" name=query></label><div class=chooseBooks></div><p id=chosen></p><button class=green>Save changes</button>'+(previous?'<button type=button id=dropLabel>Remove '+(field==="tags"?"tag":"shelf")+'</button>':"")+'</form>')
+ const initial=books.slice(),locationMode=field==="location"
+ modal('<h2>Organize books</h2><form id=organizer><div class="kind"><button type=button value=customShelves>Bookshelves</button><button type=button value=tags>Tags</button><button type=button value=location>Locations</button></div><label>Choose or create<select name=existing></select></label><label>'+(locationMode?"Location":field==="tags"?"Tag":"Shelf")+' name<input name=labelName required value="'+E(previous)+'" placeholder="'+(locationMode?"Study, shelf 2":field==="tags"?"Japanese fiction":"Book club")+'"></label><label>Choose books<input type=search placeholder="Filter by title or author" name=query></label><div class=chooseBooks></div><p id=chosen></p><button class=green>Save changes</button>'+(previous?'<button type=button id=dropLabel>Remove '+(locationMode?"location":field==="tags"?"tag":"shelf")+'</button>':"")+'</form>')
  const form=$("#organizer"),f=form.elements
  for(const button of form.querySelectorAll(".kind button")){
   button.setAttribute("aria-pressed",button.value===field)
   button.onclick=()=>organize(button.value)
  }
- f.existing.add(new Option(field==="tags"?"＋ New tag":"＋ New shelf",""))
+ f.existing.add(new Option(locationMode?"＋ New location":field==="tags"?"＋ New tag":"＋ New shelf",""))
  for(const name of names(initial,field))f.existing.add(new Option(name,name,false,previous===name))
  f.existing.onchange=()=>organize(field,f.existing.value)
  const chosen=new Set(previous?initial.filter(b=>has(b,field,previous)).map(b=>b.id):[])
- function count(){$("#chosen").textContent=initial.length?chosen.size+" selected · Removing a label keeps your books.":"Add a book to your library first."}
+ function count(){$("#chosen").textContent=initial.length?chosen.size+(locationMode?" selected · Each book has one private location. Saving moves selected books here.":" selected · Removing a label keeps your books."):"Add a book to your library first."}
  for(const b of initial){
   const row=document.createElement("label"),check=document.createElement("input")
   check.type="checkbox";check.checked=chosen.has(b.id)
   check.onchange=()=>{if(check.checked)chosen.add(b.id);else chosen.delete(b.id);count()}
-  row.append(check,[b.title,b.author].filter(Boolean).join(" · "))
-  row.dataset.search=normal([b.title,b.author,b.isbn,b.jaTitle,b.enTitle].join(" "))
+  row.append(check,[b.title,b.author,locationMode&&b.location].filter(Boolean).join(" · "))
+  row.dataset.search=normal([b.title,b.author,b.isbn,b.jaTitle,b.enTitle,b.location].join(" "))
   $(".chooseBooks").append(row)
  }
  count()
@@ -1315,7 +1324,8 @@ function organize(field="customShelves",previous=""){
   if(initial.length!==books.length||initial.some((b,i)=>books[i]?.id!==b.id||books[i]._v!==b._v))return alert("Your library changed. Reopen Organize to see the latest books.")
   const name=f.labelName.value.trim()
   if(!remove){
-   if(!name||/[,，、]/.test(name))return alert("Enter one name without commas.")
+   if(!name)return alert("Enter a name.")
+   if(!locationMode&&/[,，、]/.test(name))return alert("Enter one name without commas.")
    if(!chosen.size)return alert("Select at least one book.")
    if(names(books,field).some(x=>x!==previous&&labelKey(x)===labelKey(name)))return alert("Choose the existing name above to edit its books.")
   }
@@ -1323,6 +1333,10 @@ function organize(field="customShelves",previous=""){
    const had=previous&&has(b,field,previous)
    const want=!remove&&chosen.has(b.id)
    if(!had&&!want)return b
+   if(locationMode){
+    const location=want?name:""
+    return b.location===location?b:stamp({...b,location})
+   }
    const values=labels(b[field]).filter(x=>labelKey(x)!==labelKey(previous))
    if(want)values.push(name)
    if(had&&want&&name===previous)return b
