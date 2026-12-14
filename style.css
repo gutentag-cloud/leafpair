@@ -190,7 +190,6 @@ p {
 }
 .cover img,
 .cover:after {
-  content: "";
   position: absolute;
   inset: 0;
   width: 100%;
@@ -198,6 +197,7 @@ p {
   object-fit: cover;
 }
 .cover:after {
+  content: "";
   background: linear-gradient(
     90deg,
     #0002,
@@ -490,3 +490,8 @@ progress{display:block;accent-color:#9059bf;width:100%;height:13px}
  @keyframes doze{0%,68%,99%,100%{opacity:1}70%,97%{opacity:0}}
  @keyframes clamber{0%,68%,99%,100%{opacity:0;transform:translateY(-42px)}72%{opacity:1;transform:translateY(0)}79%{opacity:1;transform:translateY(110px) rotate(8deg)}85%{opacity:1;transform:translateY(75px) rotate(-8deg)}91%{opacity:1;transform:translateY(35px) rotate(8deg)}96%{opacity:1;transform:translateY(-14px)}}
 }
+.choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));max-height:360px;overflow:auto}
+.choices button{width:100%;overflow-wrap:anywhere}
+.choices button[data-score="3"]{background:#d7f0e2}
+.findCover+button{background:#e8dafa}
+.findCover:disabled{opacity:.65}

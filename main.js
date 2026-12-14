@@ -13,7 +13,9 @@ import img5 from "./9780375704024.jpg";
 import img6 from "./9780765382030.jpg";
 import img7 from "./9781455563937.jpg";
 import img8 from "./9781984822178.jpg";
-const bundled={"416840704.jpg":img0,"431669987.jpg":img1,"416840675.jpg":img2,"rain.jpg":img3,"9780156012195.jpg":img4,"9780375704024.jpg":img5,"9780765382030.jpg":img6,"9781455563937.jpg":img7,"9781984822178.jpg":img8};
+import tanizakiCover from "./9789620455988.jpg";
+import tongCover from "./957587045X.jpg";
+const bundled={"9789620455988.jpg":tanizakiCover,"957587045X.jpg":tongCover,"416840704.jpg":img0,"431669987.jpg":img1,"416840675.jpg":img2,"rain.jpg":img3,"9780156012195.jpg":img4,"9780375704024.jpg":img5,"9780765382030.jpg":img6,"9781455563937.jpg":img7,"9781984822178.jpg":img8};
 import {work,works,display,product,importBook,original,japanese,jpCode} from "./imports.js";
 import { chinese, normal, editions, subject, enrich } from "./chinese.js";
 import { account } from "./account.js";
@@ -122,7 +124,7 @@ function knownEdition(b) {
   const title = normal(String(b.title || "")).split(/[：:（(【·—]/)[0];
   const all = [...editions, ...picks];
   return (
-    all.find((x) => code && x.isbn === code) ||
+    all.find((x) => code && matchesISBN([x.isbn],code)) ||
     all.find(
       (x) =>
         normal(x.title) === title &&
@@ -132,14 +134,17 @@ function knownEdition(b) {
 }
 function cover(b) {
   const known = knownEdition(b);
-  const asset = work(b)?.asset;
+  const matchedWork = work(b);
+  const asset = matchedWork?.asset && (!isbn(String(b.isbn||"")) || matchesISBN([matchedWork.isbn],isbn(String(b.isbn)))) ? matchedWork.asset : "";
   const code = isbn(String(b.isbn || "")) || known?.isbn;
+  const localImage = bundled[asset] || bundled[known?.isbn+".jpg"] || bundled[code+".jpg"];
   const urls = [
     ...new Set(
       [
         /^data:image\/(jpeg|png|webp);base64,/.test(b.cover) ? b.cover : null,
+        b.cover !== known?.cover && publicCover(b.cover),
+        localImage,
         publicCover(b.cover),
-        bundled[asset]||bundled[code+".jpg"],
         known?.cover,
         jpCode(code) ? "https://thumbnail.image.rakuten.co.jp/@0_mall/book/cabinet/"+jpCode(code).slice(-4)+"/"+jpCode(code)+".jpg" : null,
         code
@@ -417,6 +422,7 @@ function edit(b = {}) {
     b.id ? x.id === b.id : b.isbn && b.isbn === x.isbn,
   );
   b = old ? {...old,cover:old.cover||b.cover} : b;
+  let picked=false
   let img = (!old && photo) || b.cover || knownEdition(b)?.cover || "";
   const owned = old ? old.owned === true : true;
   const initial = b.status || (tab > 1 && tab<shelves.length-1 ? shelves[tab] : "Unread");
@@ -474,7 +480,7 @@ function edit(b = {}) {
   );
   const editor = $("#editor");
   tracker(editor,b,E)
-  finder(editor,url=>{img=url;$("#thumb").innerHTML=cover({cover:img})})
+  finder(editor,url=>{picked=true;img=url;$("#thumb").innerHTML=cover({cover:img})})
   const store = document.createElement("div");
   editor.querySelector(".photoRow").after(store);
   const updateStore = () => {
@@ -509,7 +515,7 @@ function edit(b = {}) {
       updateStore();
       if (!editor.elements.author.value)
         editor.elements.author.value = info.author;
-      if (info.cover && img === b.cover) {
+      if (!picked && info.cover && img === b.cover) {
         img = info.cover;
         $("#thumb").innerHTML = cover(info);
       }
@@ -1051,14 +1057,19 @@ function finder(form,choose){
  const button=document.createElement("button"),panel=document.createElement("div")
  button.type="button";button.textContent="Find covers"
  button.className="findCover";panel.className="choices"
- form.querySelector(".photoRow").after(button,panel)
- button.onclick=async()=>{
+ const more=document.createElement("button"),hint=document.createElement("p")
+ more.type="button";more.textContent="Search more covers";more.className="findCover"
+ form.querySelector(".photoRow").after(button,more,hint,panel)
+ more.onclick=()=>search(true)
+ button.onclick=()=>search(false)
+ async function search(wide){
   const b=Object.fromEntries(new FormData(form)),code=isbn(b.isbn),title=b.title.trim()
   if(!code&&!title){panel.textContent="Enter a title or ISBN first.";return}
-  button.disabled=true;button.textContent="Finding covers…";panel.replaceChildren()
+  button.disabled=more.disabled=true;button.textContent="Finding covers…";panel.replaceChildren()
+  hint.textContent="Tap a cover to preview it, then save the book. Other editions may differ."
   const seen=new Set()
   async function add(url,label,edition){
-   if(!url||seen.has(url)||seen.size>=24)return
+   if(!url||seen.has(url)||seen.size>=60)return
    seen.add(url)
    const image=new Image()
    image.referrerPolicy="no-referrer";image.src=url
@@ -1075,24 +1086,43 @@ function finder(form,choose){
     panel.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed",x===option))
     button.textContent="Cover selected ✓ · Search again"
    }
-   panel.append(option)
+   const exact=code && matchesISBN([edition?.isbn],code)
+   option.dataset.score=exact?3:edition?.author&&b.author&&normal(edition.author).includes(normal(b.author))?2:1
+   if(exact)option.prepend("ISBN match")
+   panel.insertBefore(option,[...panel.children].find(x=>+x.dataset.score<+option.dataset.score)||null)
   }
-  const query=encodeURIComponent(title||code)
-  const term=title?"title="+query:"isbn="+code
-  const relevant=title?ranker(title,""):null
-  const batch=items=>Promise.allSettled(items.filter(x=>!relevant||relevant(x)||code&&matchesISBN([x.isbn],code)).map(x=>add(publicCover(x.cover),[x.source||"Edition",x.title,x.isbn].filter(Boolean).join(" · "),x)))
-  const fallback=document.createElement("div")
-  fallback.innerHTML=cover(b)
-  const image=fallback.firstElementChild
-  const urls=image?[image.src,...JSON.parse(image.dataset.next)]:[]
-  const jobs=urls.map(url=>add(url,code||"Matched title"))
-  jobs.push(json("https://openlibrary.org/search.json?limit=6&fields=title,cover_i,isbn&"+term).then(r=>batch(r.docs.map(x=>({source:"Open Library",title:x.title,cover:x.cover_i&&"https://covers.openlibrary.org/b/id/"+x.cover_i+"-L.jpg"})))),
-   json("https://www.googleapis.com/books/v1/volumes?q="+(code?"isbn:"+code:query)).then(r=>batch(r.items.map(({volumeInfo:x})=>({source:"Google",title:x.title,isbn:x.industryIdentifiers?.[0]?.identifier,cover:x.imageLinks?.thumbnail?.replace("http:","https:")})))))
-  if(title)jobs.push(json("https://itunes.apple.com/search?country="+(/[ぁ-ヿ]/.test(title)?"jp":"hk")+"&media=ebook&limit=5&term="+query).then(r=>batch(r.results.map(x=>({source:"Apple",title:x.trackName,cover:x.artworkUrl100?.replace("100x100","600x600")})))))
-  if(japanese(code))jobs.push(original(code).then(batch))
-  if(code||/[一-龥]/.test(title))jobs.push(chinese(code||title,code).then(batch))
+  const terms=[...new Set([title,...(wide?[normal(title),b.jaTitle,b.enTitle,work(b)?.ja,work(b)?.en,title.split(/[：:（(【]/)[0]]:[])].filter(Boolean))]
+  const matches=terms.map(t=>ranker(t,""))
+  const batch=items=>Promise.allSettled(items.filter(x=>x.title&&(!matches.length||matches.some(rank=>rank(x)>=3)||code&&matchesISBN([x.isbn],code))).map(x=>
+    add(publicCover(x.cover),[x.title,x.author,x.source,x.isbn].filter(Boolean).join(" · "),x)))
+  const jobs=[]
+  const local=knownEdition(b)
+  for(const x of [...editions,...picks,...works]){
+   if(x!==local&&!(wide&&matches.some(rank=>rank(x)===5)))continue
+   jobs.push(add(bundled[x.isbn+".jpg"]||bundled[x.asset],[x.title,x.author,x.isbn].join(" · "),x))
+  }
+  if(code){
+    jobs.push(add("https://covers.openlibrary.org/b/isbn/"+code+"-L.jpg?default=false","Open Library · "+code,{isbn:code}))
+    if(japanese(code)){
+     jobs.push(original(code).then(batch))
+     const jp=jpCode(code)
+     jobs.push(add("https://thumbnail.image.rakuten.co.jp/@0_mall/book/cabinet/"+jp.slice(-4)+"/"+jp+".jpg","Rakuten · "+code,{isbn:code}))
+    }
+    jobs.push(chinese(code,code).then(batch))
+  }
+  const google=q=>json("https://www.googleapis.com/books/v1/volumes?maxResults=16&q="+q).then(r=>batch((r.items||[]).map(({volumeInfo:x})=>({source:"Google Books",title:x.title,author:x.authors?.join(", "),isbn:x.industryIdentifiers?.find(i=>i.type.startsWith("ISBN"))?.identifier,cover:x.imageLinks?.thumbnail?.replace("http:","https:")}))))
+  if(code)jobs.push(google("isbn:"+code))
+  for(const t of terms.slice(0,4)){
+   const query=encodeURIComponent(t)
+   jobs.push(json("https://openlibrary.org/search.json?limit=12&fields=title,author_name,cover_i&title="+query).then(r=>batch(r.docs.map(x=>({source:"Open Library",title:x.title,author:x.author_name?.join(", "),cover:x.cover_i&&"https://covers.openlibrary.org/b/id/"+x.cover_i+"-L.jpg"})))))
+   if(!code||wide)jobs.push(google("intitle:"+query))
+   if((!code||wide)&&/[一-龥]/.test(t))jobs.push(chinese(t,"").then(batch))
+   const regions=wide&&t===title?["hk","tw","jp","us"]:[/[ぁ-ヿ]/.test(t)?"jp":"hk"]
+   for(const region of regions)jobs.push(json("https://itunes.apple.com/search?country="+region+"&media=ebook&limit=12&term="+query).then(r=>batch(r.results.map(x=>({source:"Apple "+region.toUpperCase(),title:x.trackName,author:x.artistName,cover:x.artworkUrl100?.replace("100x100","600x600")})))))
+  }
   await Promise.allSettled(jobs)
-  button.disabled=false
+  button.disabled=more.disabled=false
+  hint.textContent=panel.children.length?panel.children.length+" covers · Tap to preview, then save the book.":""
   if(!panel.children.length)panel.textContent="No covers loaded. Try a title or choose a photo."
   if(button.textContent.startsWith("Finding"))button.textContent="Find covers"
  }
