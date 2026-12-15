@@ -100,6 +100,9 @@ export function catalogues(title, code = "") {
   if (code && sanmin(code)) {
     const cover = sanmin(code);
     jobs.push(
+      sanminDetails("https://www.sanmin.com.tw/search?qu=" + code, code),
+    );
+    jobs.push(
       read("https://www.sanmin.com.tw/search?qu=" + code, "三民").then((rows) =>
         rows
           .filter((x) => x.cover === cover)
@@ -140,4 +143,56 @@ export function coverRank(title, candidate) {
   )
     return 1;
   return 0;
+}
+
+export function parseSanmin(data, code = "") {
+  const info = String(data?.info || "").replace(/\s+/g, " ");
+  let title, details, isbn;
+  if (code) {
+    const found = info.match(
+      /ISBN[：:]\s*(\d{13}|\d{9}[\dX])\b.{0,400}?共\s*1\s*筆.{0,80}?\s1\.\s*(.{1,180}?)\s+出版日[：:]/i,
+    );
+    if (!found || found[1] !== code || !sanmin(code)) return [];
+    isbn = code;
+    title = found[2];
+    details = info
+      .slice(found.index + found[0].length - 4)
+      .split(/裝訂|優惠價/)[0]
+      .slice(0, 320);
+  } else {
+    const match = info.match(/ISBN13[：:]\s*(97[89]\d{10})\b/);
+    if (!match) return [];
+    isbn = match[1];
+    title = String(data.title || "").replace(/\s*-\s*三民網路書店.*$/, "");
+    details = info.slice(match.index, match.index + 460).split(/關鍵字/)[0];
+  }
+  const author =
+    details
+      .match(/作者[：:]\s*(.{1,100}?)(?=\s*(?:出版日|出版社|譯者|裝訂|$))/)?.[1]
+      ?.replace(/^[（(]日[）)]\s*/, "") || "";
+  const total = details.match(/[／/]\s*(\d+)頁/)?.[1] || "";
+  if (!title || !author) return [];
+  return [
+    {
+      title: title.replace(/（簡體書）$/, "").trim(),
+      author,
+      isbn,
+      total,
+      source: "三民",
+      cover: sanmin(isbn) || data.image?.url,
+    },
+  ];
+}
+export async function sanminDetails(url, code = "") {
+  const params = new URLSearchParams({
+    url,
+    "data.info.selector": "body",
+    "data.info.attr": "text",
+  });
+  const response = await fetch("https://api.microlink.io/?" + params, {
+    signal: AbortSignal.timeout(22000),
+  });
+  if (!response.ok)
+    throw Error(response.status === 429 ? "limited" : "Sanmin unavailable");
+  return parseSanmin((await response.json()).data, code);
 }

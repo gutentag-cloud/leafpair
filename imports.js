@@ -1,3 +1,5 @@
+import {sanminDetails} from "./catalogues.js"
+import {editions} from "./chinese.js"
 import { normal } from "./chinese.js";
 export const works = [
   [
@@ -121,7 +123,7 @@ export async function original(n) {
 }
 export function product(text) {
   const m = text.match(
-    /https?:\/\/(?:www\.|m\.)?(eslite\.com\/product\/\d+|books\.com\.tw\/products\/[a-z0-9]+)/i,
+    /https?:\/\/(?:www\.|m\.)?(sanmin\.com\.tw\/product\/index\/\d+|eslite\.com\/product\/\d+|books\.com\.tw\/products\/[a-z0-9]+)/i,
   );
   return m ? "https://www." + m[1] : "";
 }
@@ -157,6 +159,11 @@ export async function importBook(text) {
   const copied = fromText(text.replace(/https?:\/\/\S+/g,""));
   if (copied.title && (copied.author || copied.isbn)) return copied;
   if (!url) throw Error();
+  if(url.startsWith("https://www.sanmin.com.tw/")){
+    const match=editions.find(x=>x.sanminURL===url) || (await sanminDetails(url))[0]
+    if(!match)throw Error("No edition")
+    return match
+  }
   const params = new URLSearchParams({
     url,
     "data.info.selector": "body",

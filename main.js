@@ -21,7 +21,8 @@ import img7 from "./9781455563937.jpg";
 import img8 from "./9781984822178.jpg";
 import tanizakiCover from "./9789620455988.jpg";
 import tongCover from "./957587045X.jpg";
-const bundled={"9789620455988.jpg":tanizakiCover,"957587045X.jpg":tongCover,"416840704.jpg":img0,"431669987.jpg":img1,"416840675.jpg":img2,"rain.jpg":img3,"9780156012195.jpg":img4,"9780375704024.jpg":img5,"9780765382030.jpg":img6,"9781455563937.jpg":img7,"9781984822178.jpg":img8};
+import kyotoCover from "./9787513331234.jpg"
+const bundled={"9787513331234.jpg":kyotoCover,"9789620455988.jpg":tanizakiCover,"957587045X.jpg":tongCover,"416840704.jpg":img0,"431669987.jpg":img1,"416840675.jpg":img2,"rain.jpg":img3,"9780156012195.jpg":img4,"9780375704024.jpg":img5,"9780765382030.jpg":img6,"9781455563937.jpg":img7,"9781984822178.jpg":img8};
 import {work,works,display,product,importBook,original,japanese,jpCode} from "./imports.js";
 import { chinese, normal, editions, subject, enrich } from "./chinese.js";
 import { account } from "./account.js";
@@ -421,6 +422,7 @@ function esliteLinks(raw, title = "") {
   const link = (url,label) => '<a target="_blank" rel="noopener noreferrer" href="'+E(url)+'">'+label+' ↗</a>';
   const booksTW = term => "https://search.books.com.tw/search/query/key/"+encodeURIComponent(term)+"/cat/all";
   return '<div class="esliteLinks">'+
+    link(editions.find(x=>x.isbn===byCode)?.sanminURL||"https://www.sanmin.com.tw/search?qu="+encodeURIComponent(query),"三民 Sanmin")+
     link("https://www.eslite.com/Search?keyword="+encodeURIComponent(query),"誠品 Eslite")+
     link(booksTW(query),"博客來 Books.com.tw")+
     (byCode && alt !== byCode ? link(booksTW(alt),"博客來 · Search by title") : "")+
@@ -428,7 +430,7 @@ function esliteLinks(raw, title = "") {
 }
 function importPanel(value=""){
  photo=""
- modal('<h2>Import a book</h2><p>Paste an Eslite, 博客來 or Douban product link. You can also copy the book title, author and ISBN together from the product page.</p><form id=importForm><textarea rows=5 required aria-label="Book link or details" placeholder="Paste link or book details"></textarea><p id=importStatus role=status></p><button class=green>Import details</button></form>')
+ modal('<h2>Import a book</h2><p>Paste a 三民, Eslite, 博客來 or Douban product link. You can also copy the book title, author and ISBN together from the product page.</p><form id=importForm><textarea rows=5 required aria-label="Book link or details" placeholder="Paste link or book details"></textarea><p id=importStatus role=status></p><button class=green>Import details</button></form>')
  const form=$("#importForm"),box=form.querySelector("textarea"),msg=$("#importStatus"),button=form.querySelector("button")
  let clipCover=""
  box.addEventListener("paste",event=>{
@@ -634,7 +636,7 @@ async function json(url, opts = {}) {
   return r.json();
 }
 async function lookup(q) {
-  q = q.trim().normalize("NFKC");
+  q = q.trim().normalize("NFKC").replace(/^ISBN(?:-1[03])?[: ]*/i,"").replace(/[‐‑‒–—]/g,"-");
   if (!q) return;
   if(product(q)){importPanel(q);return}
   active("");
@@ -726,7 +728,7 @@ async function lookup(q) {
           })),
         ),
       ];
-  if(!link)jobs.push(...catalogues(n?"":q,n).map(request=>request.then(rows=>rows.filter(x=>n||coverRank(q,x.title)||normal(x.author||"").includes(normal(q))))))
+  if(!link&&!(n&&result.length))jobs.push(...catalogues(n?"":q,n).map(request=>request.then(rows=>rows.filter(x=>n||coverRank(q,x.title)||normal(x.author||"").includes(normal(q))))))
   if (japanese(n))jobs.push(original(n))
   if (n && data.lpLocal === "yes")
     jobs.push(json(local + "/?isbn=" + n).then((x) => [x]));
@@ -771,7 +773,7 @@ async function lookup(q) {
       (done.some((x) => x.status === "rejected")
         ? "Some catalogs were unavailable. "
         : "") +
-      (count ? "Tap a result to review and save." : "No matching books found. Try the ISBN, a shorter title or a product link.");
+      (count ? "Tap a result to review and save." : "No confirmed match. Open 三民 below and paste the product link into Import.");
 }
 $("#search").onsubmit = (e) => {
   e.preventDefault();

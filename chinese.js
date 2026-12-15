@@ -15,6 +15,7 @@ const rain = {
 };
 export const editions = [
   rain,
+  {title:"京都",author:"林屋辰三郎",isbn:"9787513331234",source:"三民 · 新星出版社 · 2019",total:"286",language:"Chinese",sanminURL:"https://www.sanmin.com.tw/product/index/007007080"},
   {title:"神與人之間", author:"谷崎潤一郎", isbn:"9789620455988", source:"Pubu", language:"Chinese",
    cover:"https://res1.pubu.tw/docs/530456/3084/-LeG15_l.jpg"},
   {title:"神與人之間", author:"唐崇榮", isbn:"957587045X", source:"校園書房出版社", language:"Chinese"},
